@@ -1,0 +1,40 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Only reachable from this machine. Put a reverse proxy with HTTPS in front of it.
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      SETUP_TOKEN: ${SETUP_TOKEN:?Set SETUP_TOKEN in .env}
+      DATABASE_URL: postgres://crescent:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/crescent
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      SOURCE_URL: ${SOURCE_URL:-}
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crescent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: crescent
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crescent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db:

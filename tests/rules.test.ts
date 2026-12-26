@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { toCsv } from "@/lib/csv";
+import { addDays, countWorkingDays, formatDuration, isDate, todayIn, weekStart } from "@/lib/dates";
+import { canEditPerson, canSeePrivate, canSeeWork, canSignOff, type Viewer } from "@/lib/permissions";
+import { databaseUrl, directDatabaseUrl } from "@/db/url";
+import { findAppUrl, findIpHeader, settingsProblems } from "@/lib/env";
+
+describe("dates", () => {
+    it("rejects dates that don't exist", () => {
+        expect(isDate("2026-02-28")).toBe(true);
+        expect(isDate("2026-02-30")).toBe(false);
+        expect(isDate("2026-2-3")).toBe(false);
+        expect(isDate(null)).toBe(false);
+    });
+    it("counts working days without weekends and holidays", () => {
+        const week = [1, 2, 3, 4, 5];
+        expect(countWorkingDays("2026-12-21", "2026-12-27", week, [])).toBe(5);
+        expect(countWorkingDays("2026-12-21", "2026-12-27", week, ["2026-12-25", "2026-12-26"])).toBe(4);
+        expect(countWorkingDays("2026-12-26", "2026-12-27", week, [])).toBe(0);
+        expect(countWorkingDays("2026-12-25", "2026-12-27", [0, 1, 2, 3, 4], [])).toBe(1);
+    });
+    it("finds Monday, including from a Sunday and across a year", () => {
+        expect(weekStart("2026-12-27")).toBe("2026-12-21");
+        expect(weekStart("2026-12-21")).toBe("2026-12-21");
+        expect(weekStart("2027-01-01")).toBe("2026-12-28");
+        expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    });
+    it("uses the company time zone for today", () => {
+        const now = new Date("2026-12-23T20:00:00Z");
+        expect(todayIn("Asia/Kolkata", now)).toBe("2026-12-24");
+        expect(todayIn("America/New_York", now)).toBe("2026-12-23");
+    });
+    it("formats durations", () => expect(formatDuration(3 * 3600 + 5 * 60 + 59)).toBe("3h 05m"));
+});
+
+describe("permissions", () => {
+    const viewer = (id: string, role: Viewer["role"], reports: string[] = []) => ({ id, role, reports: new Set(reports) }) as unknown as Viewer;
+    const admin = viewer("a", "admin"), hr = viewer("h", "hr"), boss = viewer("m", "employee", ["e"]), staff = viewer("e", "employee");
+    const target = (v: Viewer) => ({ id: v.id, role: v.role });
+
+    it("keeps personal details from managers and colleagues", () => {
+        expect([admin, hr, boss, staff].map((v) => canSeePrivate(v, target(staff)))).toEqual([true, true, false, true]);
+    });
+    it("shows work only up the reporting line", () => {
+        expect(canSeeWork(boss, "e")).toBe(true);
+        expect(canSeeWork(staff, "m")).toBe(false);
+    });
+    it("stops HR from changing admins", () => {
+        expect(canEditPerson(hr, target(admin))).toBe(false);
+        expect(canEditPerson(hr, target(staff))).toBe(true);
+        expect(canEditPerson(boss, target(staff))).toBe(false);
+    });
+    it("stops people signing off their own time and leave", () => {
+        expect([hr, boss, staff].map((v) => canSignOff(v, v.id))).toEqual([false, false, false]);
+        expect(canSignOff(admin, "a")).toBe(true);
+        expect(canSignOff(boss, "e")).toBe(true);
+        expect(canSignOff(boss, "h")).toBe(false);
+    });
+});
+
+it("makes CSV safe for spreadsheets", () => {
+    expect(toCsv([["=1+1", 'say "hi"', "a,b"]])).toBe('\uFEFF"\'=1+1","say ""hi""","a,b"\r\n');
+});
+
+describe("hosting settings", () => {
+    const vercel = { VERCEL: "1", VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "acme.vercel.app", AUTH_SECRET: "x".repeat(32), SETUP_TOKEN: "y".repeat(16) };
+
+    it("finds the address by itself on Vercel, and lets APP_URL win", () => {
+        expect(findAppUrl(vercel).origin).toBe("https://acme.vercel.app");
+        expect(findAppUrl({ ...vercel, APP_URL: "hr.acme.com" }).origin).toBe("https://hr.acme.com");
+        expect(findAppUrl({ ...vercel, APP_URL: "https://hr.acme.com", VERCEL_ENV: "preview", VERCEL_BRANCH_URL: "acme-git-x.vercel.app" }).origin).toBe("https://acme-git-x.vercel.app");
+    });
+    it("only trusts a visitor address header it knows is safe", () => {
+        expect(findIpHeader({})).toBeUndefined();
+        expect(findIpHeader(vercel)).toBe("x-vercel-forwarded-for");
+    });
+    it("reads Neon and Supabase addresses", () => {
+        expect(databaseUrl({ DATABASE_URL: "postgresql://u:p%40@h-pooler.neon.tech/db?sslmode=require&channel_binding=require" })).toBe("postgresql://u:p%40@h-pooler.neon.tech/db?sslmode=require&channel_binding=require");
+        expect(databaseUrl({ POSTGRES_URL: "postgres://u:p@pool.supabase.com:6543/postgres?sslmode=require&supa=base-pooler.x&pgbouncer=true" })).toBe("postgres://u:p@pool.supabase.com:6543/postgres?sslmode=require");
+        expect(directDatabaseUrl({ DATABASE_URL_UNPOOLED: "postgres://u:p@h/db" })).toBe("postgres://u:p@h/db");
+        expect(directDatabaseUrl({ DATABASE_URL: "postgres://u:p@h/db" })).toBeUndefined();
+    });
+    it("explains what is missing", () => {
+        expect(settingsProblems(vercel)).toEqual([expect.stringContaining("Storage tab")]);
+        expect(settingsProblems({ ...vercel, DATABASE_URL: "postgres://u:p@h/db" })).toEqual([]);
+        expect(settingsProblems({})).toHaveLength(4);
+    });
+});
