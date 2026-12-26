@@ -31,8 +31,9 @@ export async function saveCompany(_: FormState, form: FormData): Promise<FormSta
             hoursPerDay: z.coerce.number("Enter the hours in a working day.").min(1, "Enter at least 1 hour.").max(24, "A day has at most 24 hours."),
         }), form);
         const workDays = z.array(z.coerce.number().int().min(0).max(6)).min(1, "Choose at least one working day.").parse(form.getAll("workDays"));
-        await tx.update(company).set({ ...input, workDays: [...new Set(workDays)].sort() });
-        await audit(tx, viewer, "Updated company settings", { ...input, workDays });
+        const paidBreaks = form.get("paidBreaks") === "on";
+        await tx.update(company).set({ ...input, paidBreaks, workDays: [...new Set(workDays)].sort() });
+        await audit(tx, viewer, "Updated company settings", { ...input, workDays, paidBreaks });
         return "Company settings saved";
     });
 }

@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
-    type AnyPgColumn, bigint, boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
+    type AnyPgColumn, bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => at("created_at").notNull().defaultNow();
 const updatedAt = () => at("updated_at").notNull().defaultNow().$onUpdate(() => new Date());
@@ -81,6 +82,8 @@ export const rateLimit = pgTable("rate_limit", {
 export const roleEnum = pgEnum("role", ["admin", "hr", "employee"]);
 export const employmentEnum = pgEnum("employment_type", ["full_time", "part_time", "contractor", "intern"]);
 export const employeeStatusEnum = pgEnum("employee_status", ["active", "left"]);
+/** A break closes the work entry before it, so the two never overlap. */
+export const entryKindEnum = pgEnum("entry_kind", ["work", "break"]);
 export const leaveStatusEnum = pgEnum("leave_status", ["pending", "approved", "declined", "cancelled"]);
 
 /** Always exactly one row: one installation serves one company. */
@@ -91,6 +94,8 @@ export const company = pgTable("company", {
     /** 0 = Sunday … 6 = Saturday */
     workDays: integer("work_days").array().notNull().default([1, 2, 3, 4, 5]),
     hoursPerDay: numeric("hours_per_day", { precision: 4, scale: 2, mode: "number" }).notNull().default(8),
+    /** For new breaks. Each break keeps the answer it started with. */
+    paidBreaks: boolean("paid_breaks").notNull().default(false),
     createdAt: createdAt(),
 }, (t) => [check("company_single_row", sql`${t.id} = 1`)]);
 
@@ -135,6 +140,9 @@ export const invites = pgTable("invites", {
 export const timeEntries = pgTable("time_entries", {
     id: uuid("id").primaryKey().defaultRandom(),
     employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+    kind: entryKindEnum("kind").notNull().default("work"),
+    /** Counts towards worked hours. Always true for work. */
+    paid: boolean("paid").notNull().default(true),
     startedAt: at("started_at").notNull(),
     endedAt: at("ended_at"),
     /** Set when a manager or HR added the entry by hand. */
@@ -180,6 +188,56 @@ export const leaveRequests = pgTable("leave_requests", {
     check("leave_requests_order", sql`${t.endDate} >= ${t.startDate}`),
 ]);
 
+/* ---------- Documents ---------- */
+
+export const documents = pgTable("documents", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Null for company documents, which everyone can read. */
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    fileName: text("file_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    size: integer("size").notNull(),
+    /** Hidden from the person it is about. */
+    hrOnly: boolean("hr_only").notNull().default(false),
+    uploadedBy: uuid("uploaded_by").references(() => employees.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+}, (t) => [index("documents_employee_idx").on(t.employeeId)]);
+
+/** Kept apart, so listing documents never loads the files. */
+export const documentFiles = pgTable("document_files", {
+    documentId: uuid("document_id").primaryKey().references(() => documents.id, { onDelete: "cascade" }),
+    data: bytea("data").notNull(),
+});
+
+/* ---------- Onboarding ---------- */
+
+export const taskOwnerEnum = pgEnum("task_owner", ["person", "manager", "hr"]);
+
+/** The checklist copied for each new person. */
+export const onboardingSteps = pgTable("onboarding_steps", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    details: text("details"),
+    owner: taskOwnerEnum("owner").notNull(),
+    /** Days after the start date. Negative means before it. */
+    dueDays: integer("due_days").notNull(),
+    needsFile: boolean("needs_file").notNull().default(false),
+});
+
+export const onboardingTasks = pgTable("onboarding_tasks", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    details: text("details"),
+    owner: taskOwnerEnum("owner").notNull(),
+    dueDate: date("due_date").notNull(),
+    needsFile: boolean("needs_file").notNull().default(false),
+    documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
+    doneAt: at("done_at"),
+    doneBy: uuid("done_by").references(() => employees.id, { onDelete: "set null" }),
+}, (t) => [index("onboarding_tasks_employee_idx").on(t.employeeId)]);
+
 /* ---------- Audit ---------- */
 
 export const auditLog = pgTable("audit_log", {
@@ -193,5 +251,8 @@ export const auditLog = pgTable("audit_log", {
 });
 
 export type Employee = typeof employees.$inferSelect;
+export type Document = typeof documents.$inferSelect;
+export type OnboardingStep = typeof onboardingSteps.$inferSelect;
+export type OnboardingTask = typeof onboardingTasks.$inferSelect;
 export type Company = typeof company.$inferSelect;
 export type LeaveStatus = (typeof leaveStatusEnum.enumValues)[number];

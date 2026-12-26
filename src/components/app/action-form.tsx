@@ -72,9 +72,9 @@ export function FormModal({ trigger, title, description, action, submit, danger,
             <ModalOverlay isDismissable>
                 <Modal className="max-w-120">
                     <Dialog aria-label={title}>
-                        <ActionForm action={action} onDone={() => setOpen(false)} className="flex flex-col gap-5 p-6">
+                        <ActionForm action={action} onDone={() => setOpen(false)} className="flex flex-col gap-5 p-6 sm:p-7">
                             <div>
-                                <h2 className="text-lg font-semibold text-primary">{title}</h2>
+                                <h2 className="text-xl font-semibold tracking-tight text-primary">{title}</h2>
                                 {description && <p className="mt-1 text-sm text-tertiary">{description}</p>}
                             </div>
                             {children}

@@ -34,6 +34,9 @@ export const formatTime = (at: Date, timezone: string) =>
 export const formatStamp = (at: Date, timezone: string) =>
     new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(at);
 
+/** For short stretches such as breaks: "12m", then "1h 05m". */
+export const formatShort = (seconds: number) => (seconds < 3600 ? `${Math.floor(seconds / 60)}m` : formatDuration(seconds));
+
 export function formatDuration(seconds: number) {
     const minutes = Math.floor(seconds / 60);
     return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;

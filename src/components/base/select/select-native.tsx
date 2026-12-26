@@ -20,8 +20,8 @@ const styles = {
         icon: "size-4 right-2.5 stroke-[2.25px]",
     },
     md: {
-        root: "py-2 pl-3 text-md",
-        icon: "size-4 stroke-[2.25px] right-3",
+        root: "py-2.5 pr-10 pl-4 text-md",
+        icon: "size-4 stroke-[2.25px] right-4",
     },
     lg: {
         root: "py-2.5 px-3.5 text-md",
@@ -49,7 +49,7 @@ export const NativeSelect = ({ label, hint, options, className, selectClassName,
                     aria-describedby={hint ? hintId : undefined}
                     aria-labelledby={label ? `${selectId}-label` : undefined}
                     className={cx(
-                        "appearance-none rounded-lg bg-primary font-medium text-primary shadow-xs ring-1 ring-primary outline-hidden transition duration-100 ease-linear ring-inset placeholder:text-fg-quaternary focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50",
+                        "appearance-none rounded-2xl well font-medium text-primary outline-hidden transition duration-100 ease-linear focus-visible:outline-2 focus-visible:outline-focus-ring [&>option]:bg-primary disabled:cursor-not-allowed disabled:opacity-50",
 
                         styles[size].root,
 

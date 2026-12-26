@@ -1,52 +1,64 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { ClockCard } from "@/components/app/clock-card";
+import { lightAt } from "@/brand/light";
 import { DataTable } from "@/components/app/data-table";
+import { LiveLight } from "@/components/app/live-light";
+import { TaskList } from "@/components/app/onboarding";
 import { PageHeader, Person, Section } from "@/components/app/page";
 import { AddPasskeyButton } from "@/components/app/passkeys";
+import { Week } from "@/components/app/week";
 import { BadgeWithDot } from "@/components/base/badges/badges";
 import { Button } from "@/components/base/buttons/button";
 import { db } from "@/db";
 import { employees, leaveRequests, passkey, timeEntries } from "@/db/schema";
-import { formatDate, formatDuration, formatTime, todayIn } from "@/lib/dates";
+import { addDays, formatDate, formatDuration, formatTime, todayIn, weekStart } from "@/lib/dates";
+import { tasksFor } from "@/lib/onboarding";
 import { canSeeWork, isHr, isManager } from "@/lib/permissions";
-import { activePeople, entriesBetween, entrySeconds, openEntry } from "@/lib/queries";
+import { activePeople, entriesBetween, workedSeconds } from "@/lib/queries";
 import { getCompany, requireViewer } from "@/lib/session";
 
 export default async function HomePage() {
     const viewer = await requireViewer();
     const { timezone, hoursPerDay } = await getCompany();
     const today = todayIn(timezone);
-    const [entries, open, away, keys, people] = await Promise.all([
-        entriesBetween(viewer.id, today, today, timezone),
-        openEntry(viewer.id),
+    const monday = weekStart(today);
+    const [week, away, keys, people, tasks] = await Promise.all([
+        entriesBetween(viewer.id, monday, addDays(monday, 6), timezone),
         db.select({ person: employees, until: leaveRequests.endDate }).from(leaveRequests).innerJoin(employees, eq(employees.id, leaveRequests.employeeId))
             .where(and(eq(leaveRequests.status, "approved"), eq(employees.status, "active"), lte(leaveRequests.startDate, today), gte(leaveRequests.endDate, today))),
         db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, viewer.userId!)).limit(1),
         activePeople(),
+        tasksFor(viewer),
     ]);
-    // An entry left open overnight still counts in the timer, or the card would show 0 while running.
-    const seconds = entries.reduce((sum, entry) => sum + entry.seconds, 0) + (open && !entries.some((entry) => !entry.endedAt) ? open.seconds : 0);
+    const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index)).map((day) => ({ day, seconds: week.filter((entry) => entry.day === day).reduce((sum, entry) => sum + entry.worked, 0) }));
 
     const team = isManager(viewer) ? people.filter((person) => person.id !== viewer.id && canSeeWork(viewer, person.id)) : [];
     const worked = team.length ? await db.select({
-        employeeId: timeEntries.employeeId, seconds: sql<number>`sum(${entrySeconds})::int`, open: sql<boolean>`bool_or(${timeEntries.endedAt} is null)`,
+        employeeId: timeEntries.employeeId, seconds: sql<number>`sum(${workedSeconds})::int`, open: sql<"work" | "break" | null>`max(case when ${timeEntries.endedAt} is null then ${timeEntries.kind}::text end)`,
     }).from(timeEntries).where(sql`(${timeEntries.startedAt} at time zone ${timezone})::date = ${today}::date or ${timeEntries.endedAt} is null`).groupBy(timeEntries.employeeId) : [];
     const byPerson = new Map(worked.map((row) => [row.employeeId, row]));
     const awayIds = new Set(away.map((row) => row.person.id));
 
     return (
         <>
-            <PageHeader title={`Hello, ${viewer.firstName}`} description={formatDate(today, { weekday: "long", day: "numeric", month: "long" })} />
-            <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-                <ClockCard seconds={seconds} since={open ? formatTime(open.startedAt, timezone) : null} hoursPerDay={hoursPerDay} />
+            <PageHeader title={`Hello, ${viewer.firstName}`} description={formatDate(today, { weekday: "long", day: "numeric", month: "long" })} moon={false} />
+            <ClockCard art={lightAt(Number(formatTime(new Date(), timezone).slice(0, 2)))} />
+            <div className="grid gap-7 lg:grid-cols-[1.5fr_1fr]">
+                <Section title="Your week" action={<Button href="/attendance" size="sm" color="secondary">See attendance</Button>}><Week days={days} today={today} hoursPerDay={hoursPerDay} /></Section>
                 <Section title="Away today">
                     {away.length ? (
                         <ul className="flex flex-col gap-4">
                             {away.map(({ person, until }) => <li key={person.id}><Person person={person} detail={`Until ${formatDate(until, { day: "numeric", month: "short" })}`} /></li>)}
                         </ul>
-                    ) : <p className="text-sm text-tertiary">Nobody is on leave.</p>}
+                    ) : (
+                        <div className="relative isolate flex h-46 items-end overflow-hidden rounded-3xl p-3">
+                            <LiveLight art="sand" className="absolute inset-0 -z-1" />
+                            <p className="rounded-full bg-white/75 px-4 py-2 text-sm font-medium text-neutral-950 shadow-[inset_0_0_0_1px_rgb(255_255_255/.9)] backdrop-blur-lg">Nobody is on leave</p>
+                        </div>
+                    )}
                 </Section>
             </div>
+            {tasks.length > 0 && <Section title="To do"><TaskList viewer={viewer} tasks={tasks} today={today} showPerson /></Section>}
             {!keys.length && (
                 <Section title="Sign in faster" description="Use your fingerprint, face or screen lock instead of an email link."><AddPasskeyButton /></Section>
             )}
@@ -61,7 +73,7 @@ export default async function HomePage() {
                 <DataTable title={isHr(viewer) ? "Everyone today" : "Your team today"} columns={["Name", "Status", "Worked"]} empty="Nobody yet."
                     rows={team.map((person) => {
                         const row = byPerson.get(person.id);
-                        const [color, label] = row?.open ? ["success", "Working"] as const : awayIds.has(person.id) ? ["blue", "On leave"] as const : row ? ["gray", "Clocked out"] as const : ["gray", "Not in"] as const;
+                        const [color, label] = row?.open === "break" ? ["warning", "On a break"] as const : row?.open ? ["success", "Working"] as const : awayIds.has(person.id) ? ["blue", "On leave"] as const : row ? ["gray", "Clocked out"] as const : ["gray", "Not in"] as const;
                         return {
                             id: person.id, href: `/attendance?person=${person.id}`,
                             cells: [<Person key="p" person={person} detail={person.jobTitle} />, <BadgeWithDot key="s" type="pill-color" size="sm" color={color}>{label}</BadgeWithDot>, row ? formatDuration(row.seconds) : "0h 00m"],

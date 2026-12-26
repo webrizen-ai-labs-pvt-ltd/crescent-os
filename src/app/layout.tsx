@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, Inter } from "next/font/google";
+import { Instrument_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { ToastProvider } from "@/components/app/toast";
 import { findAppUrl } from "@/lib/env";
@@ -8,11 +8,10 @@ import { Theme } from "@/providers/theme";
 import "@/styles/globals.css";
 import { cx } from "@/utils/cx";
 
-const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 const instrument = Instrument_Sans({ subsets: ["latin"], display: "swap", variable: "--font-instrument" });
 
 export const viewport: Viewport = {
-    themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#0a0a0b" }],
+    themeColor: [{ media: "(prefers-color-scheme: light)", color: "#e4e4e9" }, { media: "(prefers-color-scheme: dark)", color: "#121214" }],
 };
 
 export const metadata: Metadata = {
@@ -25,7 +24,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
     return (
         <html lang="en" suppressHydrationWarning>
-            <body className={cx(inter.variable, instrument.variable, "bg-primary antialiased")}>
+            <body className={cx(instrument.variable, "canvas antialiased")}>
                 <RouteProvider><Theme><ToastProvider>{children}</ToastProvider></Theme></RouteProvider>
             </body>
         </html>

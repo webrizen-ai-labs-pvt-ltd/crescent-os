@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { cancelLeave, decideLeave, requestLeave } from "@/actions/leave";
 import { ActionButton, FormModal } from "@/components/app/action-form";
+import { ChatModal } from "@/components/app/chat-form";
 import { DataTable } from "@/components/app/data-table";
+import { DayRing } from "@/components/app/logo";
 import { LeaveBadge, PageHeader, Person } from "@/components/app/page";
-import { Input } from "@/components/base/input/input";
-import { NativeSelect } from "@/components/base/select/select-native";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { db } from "@/db";
 import { employees, leaveRequests, leaveTypes } from "@/db/schema";
 import { formatRange, todayIn } from "@/lib/dates";
 import { isManager } from "@/lib/permissions";
+import { leaveQuestions } from "@/lib/questions";
 import { balances, waitingFor } from "@/lib/queries";
 import { getCompany, requireViewer } from "@/lib/session";
 
@@ -32,26 +33,26 @@ export default async function LeavePage() {
     return (
         <>
             <PageHeader title="Leave">
-                <FormModal trigger="Request leave" size="md" title="Request leave" action={requestLeave} submit="Send request" description="Weekends and public holidays aren't counted.">
-                    <NativeSelect label="Type" name="typeId" options={allowance.map((type) => ({ value: type.id, label: type.name }))} />
-                    <div className="grid grid-cols-2 gap-4">
-                        <Input label="First day" name="startDate" type="date" isRequired defaultValue={today} />
-                        <Input label="Last day" name="endDate" type="date" isRequired defaultValue={today} />
-                    </div>
-                    <TextArea label="Reason (optional)" name="reason" rows={3} hint="Your manager and HR can read this." />
-                </FormModal>
+                <ChatModal trigger="Request leave" size="md" title="Request leave" action={requestLeave} submit="Send request" intro={`Hi ${viewer.firstName}. Let's get you some time off.`} questions={leaveQuestions(allowance, today)} />
             </PageHeader>
 
-            <dl className="grid gap-px overflow-hidden rounded-xl bg-border-secondary shadow-xs ring-1 ring-secondary sm:grid-cols-3">
-                {allowance.map((type) => (
-                    <div key={type.id} className="bg-primary px-5 py-4">
-                        <dt className="text-sm text-tertiary">{type.name}</dt>
-                        <dd className="mt-1 text-xl font-semibold text-primary">
-                            {type.daysPerYear === null ? `${type.used} used` : `${Math.max(0, type.daysPerYear - type.used)} days left`}
-                            {type.daysPerYear !== null && <span className="ml-2 text-sm font-normal text-tertiary">of {type.daysPerYear} in {year}</span>}
-                        </dd>
-                    </div>
-                ))}
+            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {allowance.map((type) => {
+                    const left = type.daysPerYear === null ? null : Math.max(0, type.daysPerYear - type.used);
+                    return (
+                        <div key={type.id} className="flex items-center justify-between gap-4 pane p-6">
+                            <div className="min-w-0">
+                                <dt className="text-md font-medium text-secondary">{type.name}</dt>
+                                <dd className="mt-2">
+                                    <span className="text-display-md font-semibold tracking-[-0.05em] text-primary">{left ?? type.used}</span>
+                                    <span className="ml-2 text-md text-secondary">{left === null ? `${type.used === 1 ? "day" : "days"} used` : `${left === 1 ? "day" : "days"} left`}</span>
+                                    <span className="mt-1 block text-sm text-tertiary">{left === null ? "No limit" : `of ${type.daysPerYear} in ${year}`}</span>
+                                </dd>
+                            </div>
+                            {left !== null && type.daysPerYear! > 0 && <DayRing done={left / type.daysPerYear!} className="size-20" />}
+                        </div>
+                    );
+                })}
             </dl>
 
             {isManager(viewer) && (
@@ -71,6 +72,7 @@ export default async function LeavePage() {
                     }))} />
             )}
 
+            <div className="grid items-start gap-7 xl:grid-cols-[1.6fr_1fr] [&>*]:min-w-0">
             <DataTable title="Your requests" columns={["Type", "Dates", "Days", "Status", ""]} empty="You haven't asked for leave yet."
                 rows={mine.map(({ request, type }) => ({
                     id: request.id,
@@ -84,6 +86,7 @@ export default async function LeavePage() {
 
             <DataTable title="Who's away next" columns={["Name", "Dates"]} empty="No approved leave coming up."
                 rows={upcoming.map(({ request, person }) => ({ id: request.id, cells: [<Person key="p" person={person} />, formatRange(request.startDate, request.endDate)] }))} />
+            </div>
         </>
     );
 }

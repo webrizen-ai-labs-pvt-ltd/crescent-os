@@ -7,11 +7,13 @@ A self-hosted HR system for startups and companies. One installation serves one 
 ## What it does today
 
 - **People:** directory, departments, managers, private personal details, joining and leaving
-- **Attendance:** clock in and out, weekly view, corrections with a reason, CSV export
+- **Attendance:** clock in and out, breaks (paid or unpaid), weekly view, corrections with a reason, CSV export
 - **Leave:** requests, approvals, yearly allowances, public holidays, who's away
+- **Onboarding:** a checklist for each new person, shared between them, their manager and HR, with due dates
+- **Documents:** contracts, IDs and certificates on each person's page, plus company policies for everyone
 - **Access:** passkeys and one-time email links (no passwords), three roles, and an audit log
 
-Planned next: onboarding checklists and documents, performance reviews, and payroll preparation.
+Planned next: performance reviews and payroll preparation.
 
 ## Deploy on Vercel
 
@@ -32,6 +34,8 @@ The easiest way to run it: no server to look after, and HTTPS is included.
 4. **Deploy** (or redeploy, if the first try stopped because a setting was missing; the build log says which one). Open the address and enter your `SETUP_TOKEN`.
 
 **Using your own domain?** Add it in Vercel, set `APP_URL` to it (for example `https://hr.acme.com`) and redeploy *before* inviting people, because passkeys are tied to the domain.
+
+Documents are stored in the database, so there is no file storage to set up and one backup covers everything. Files can be up to 4 MB each. Free database plans are small (often 0.5 GB), so keep an eye on the space if you upload many scans.
 
 Each production deploy updates the database structure automatically. Preview deploys never do, but they can read and change live data if they share the production database, so connect the database to Production only or give previews their own. Turn on backups with your database provider.
 
@@ -86,6 +90,9 @@ While `SMTP_HOST` is empty, sign-in links are printed to the server log. On Verc
 | --- | --- | --- | --- | --- |
 | See the directory and who's away | Yes | Yes | Yes | Yes |
 | See attendance and leave | Own | Own and their reports | Everyone | Everyone |
+| Follow onboarding | Own | Their reports | Everyone | Everyone |
+| Open personal documents | Own, except ones marked "Only HR" | Own | Everyone | Everyone |
+| Company documents | Read | Read | Add and delete | Add and delete |
 | Approve leave, correct time | No | Their reports | Everyone but themselves | Everyone |
 | See and edit personal details | Own | Own | Everyone (view only for admins) | Everyone |
 | Add, edit and invite people | No | No | Everyone but admins | Everyone |
@@ -121,4 +128,4 @@ Crescent OS is free software under the [GNU Affero General Public License, versi
 
 It comes without any warranty. Third-party code keeps its own licence, listed in [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Built with Next.js, Postgres, Drizzle, Better Auth, Nodemailer, Tailwind CSS and [Untitled UI React](https://www.untitledui.com/react).
+Built with Next.js, Postgres, Drizzle, Better Auth, Nodemailer, Tailwind CSS, three.js and [Untitled UI React](https://www.untitledui.com/react).

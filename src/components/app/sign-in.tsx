@@ -48,7 +48,7 @@ export function SignInForm() {
         return (
             <div className="flex flex-col gap-6">
                 <div>
-                    <h1 className="text-display-xs font-semibold text-primary">Check your email</h1>
+                    <h1 className="text-display-md font-semibold text-primary">Check your email</h1>
                     <p className="mt-2 text-md text-tertiary">If <strong className="font-medium text-secondary">{email}</strong> has an account, a sign-in link is on its way. It works for 15 minutes.</p>
                 </div>
                 <Button size="lg" color="secondary" onPress={() => setSent(false)}>Use another address</Button>
@@ -57,7 +57,7 @@ export function SignInForm() {
     }
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-display-xs font-semibold text-primary">Sign in</h1>
+            <h1 className="text-display-md font-semibold text-primary">Sign in</h1>
             <form onSubmit={sendLink} className="flex flex-col gap-4">
                 <Input label="Work email" name="email" type="email" isRequired hideRequiredIndicator autoComplete="username webauthn" value={email} onChange={setEmail} icon={Mail01} />
                 <Button type="submit" size="lg" isLoading={busy === "email"} showTextWhileLoading>Email me a sign-in link</Button>

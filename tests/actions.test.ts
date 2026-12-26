@@ -21,12 +21,15 @@ vi.mock("@/lib/session", async () => {
     };
 });
 
-import { clockIn, clockOut, saveEntry } from "@/actions/attendance";
+import { clockIn, clockOut, endBreak, saveEntry, startBreak } from "@/actions/attendance";
 import { cancelLeave, decideLeave, requestLeave } from "@/actions/leave";
+import { addDocument, removeDocument } from "@/actions/documents";
+import { addTask, finishTask, reopenTask, saveStep, startOnboarding } from "@/actions/onboarding";
+import { GET as download } from "@/app/(app)/documents/[id]/route";
 import { markAsLeft, updateDetails, updatePerson } from "@/actions/people";
 import { db } from "@/db";
 import { runMigrations } from "@/db/migrate";
-import { company, employees, holidays, leaveRequests, leaveTypes, timeEntries, user } from "@/db/schema";
+import { auditLog, company, documentFiles, documents, employees, holidays, leaveRequests, leaveTypes, onboardingSteps, onboardingTasks, timeEntries, user } from "@/db/schema";
 import { allow } from "@/lib/throttle";
 
 const form = (fields: Record<string, string>) => Object.entries(fields).reduce((data, [k, v]) => (data.append(k, v), data), new FormData());
@@ -40,7 +43,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await db.execute(sql`truncate company, employees, departments, leave_types, holidays, "user", audit_log, rate_limit cascade`);
+    await db.execute(sql`truncate company, employees, departments, leave_types, holidays, documents, onboarding_steps, "user", audit_log, rate_limit cascade`);
     await db.insert(company).values({ name: "Test", timezone: "Asia/Kolkata" });
     const add = async (first: string, role: "admin" | "hr" | "employee", managerId?: string) => {
         await db.insert(user).values({ id: first, name: first, email: `${first}@x.test` });
@@ -113,6 +116,43 @@ describe("attendance", () => {
         expect(await saveEntry({}, form({ ...fields, entryId: entry.id, end: "05:00" }))).toEqual({ ok: "Time saved" });
         expect((await saveEntry({}, form({ ...fields, date: "2099-01-01" }))).error).toContain("future");
     });
+    it("swaps work and breaks without gaps, and clocking out ends a break", async () => {
+        as(staff);
+        expect((await startBreak()).error).toContain("Clock in");
+        await clockIn();
+        expect((await endBreak()).error).toContain("not on a break");
+        const both = await Promise.all([startBreak(), startBreak()]);
+        expect(both.filter((r) => r.ok)).toHaveLength(1);
+        expect((await clockIn()).error).toBeTruthy();
+        expect((await endBreak()).ok).toBeTruthy();
+        await db.update(company).set({ paidBreaks: true });
+        await startBreak();
+        expect((await clockOut()).ok).toBeTruthy();
+        const rows = await db.select().from(timeEntries).orderBy(timeEntries.startedAt);
+        expect(rows.map((r) => [r.kind, r.paid])).toEqual([["work", true], ["break", false], ["work", true], ["break", true]]);
+        for (let i = 1; i < rows.length; i++) expect(rows[i].startedAt).toEqual(rows[i - 1].endedAt);
+        expect(rows.every((r) => r.endedAt)).toBe(true);
+    });
+    it("splits work around a break added later, and lets the break be corrected to the minute", async () => {
+        const at = (clock: string) => new Date(`2026-03-02T${clock}+05:30`);
+        await db.insert(timeEntries).values({ employeeId: staff, startedAt: at("09:00:10"), endedAt: at("17:00:40"), note: "Office" });
+        as(boss);
+        const lunch = { employeeId: staff, kind: "break", date: "2026-03-02", start: "12:00", end: "12:30", note: "Lunch" };
+        expect(await saveEntry({}, form(lunch))).toEqual({ ok: "Break saved" });
+        const rows = () => db.select().from(timeEntries).orderBy(timeEntries.startedAt);
+        expect((await rows()).map((r) => [r.kind, r.paid, r.startedAt, r.endedAt])).toEqual([
+            ["work", true, at("09:00:10"), at("12:00:00")], ["break", false, at("12:00:00"), at("12:30:00")], ["work", true, at("12:30:00"), at("17:00:40")],
+        ]);
+        // Live breaks start on a second, not a minute. Saving the same times again must not clash, and paid stays as it was.
+        const [first, rest] = await rows();
+        await db.update(timeEntries).set({ endedAt: at("12:00:25") }).where(eq(timeEntries.id, first.id));
+        await db.update(timeEntries).set({ startedAt: at("12:00:25") }).where(eq(timeEntries.id, rest.id));
+        await db.update(company).set({ paidBreaks: true });
+        expect(await saveEntry({}, form({ ...lunch, entryId: rest.id, end: "12:20" }))).toEqual({ ok: "Break saved" });
+        const fixed = (await rows())[1];
+        expect([fixed.paid, fixed.startedAt, fixed.endedAt]).toEqual([false, at("12:00:25"), at("12:20:00")]);
+        expect((await saveEntry({}, form({ ...lunch, entryId: fixed.id, end: "13:00" }))).error).toContain("overlaps");
+    });
 });
 
 describe("people", () => {
@@ -158,6 +198,107 @@ describe("people", () => {
     it("blocks non-HR entirely", async () => {
         as(staff);
         expect((await updatePerson({}, job(staff))).error).toBeTruthy();
+    });
+});
+
+describe("documents", () => {
+    const pdf = (body = "%PDF-1.7 hello", name = "contract.pdf") => new File([body], name, { type: "application/pdf" });
+    const upload = (fields: Record<string, string>, file = pdf()) => { const data = form(fields); data.append("file", file); return addDocument({}, data); };
+    const open = async (id: string) => download(new Request("http://x"), { params: Promise.resolve({ id }) });
+    const only = async () => (await db.select().from(documents))[0];
+
+    it("come back byte for byte, to the person and HR but not the manager", async () => {
+        const raw = new Uint8Array([...new TextEncoder().encode("%PDF-"), 0, 255, 10, 13, 128]);
+        as(hr);
+        expect(await upload({ employeeId: staff }, new File([raw], "contract.pdf"))).toEqual({ ok: "Document added" });
+        const { id, name } = await only();
+        expect(name).toBe("contract");
+        const results = [];
+        for (const who of [admin, hr, staff, boss]) { as(who); results.push(await open(id)); }
+        expect(results.map((r) => r.status)).toEqual([200, 200, 200, 404]);
+        expect(new Uint8Array(await results[2].arrayBuffer())).toEqual(raw);
+        expect(results[2].headers.get("content-disposition")).toContain("attachment");
+        // The person opening their own file isn't logged.
+        expect((await db.select().from(auditLog)).filter((row) => row.summary.startsWith("Opened"))).toHaveLength(2);
+        expect((await open("nonsense")).status).toBe(404);
+    });
+    it("marked HR only stay hidden from the person", async () => {
+        as(hr);
+        await upload({ employeeId: staff, hrOnly: "on" });
+        const { id } = await only();
+        as(staff);
+        expect((await open(id)).status).toBe(404);
+        expect((await removeDocument({}, form({ id }))).error).toBeTruthy();
+    });
+    it("refuse other people, fake files and big files", async () => {
+        as(boss);
+        expect((await upload({ employeeId: staff })).error).toBeTruthy();
+        expect((await upload({})).error).toBeTruthy();
+        as(hr);
+        expect((await upload({ employeeId: admin })).error).toBeTruthy();
+        as(staff);
+        expect((await upload({ employeeId: staff }, pdf("<script>"))).error).toContain("Use a PDF");
+        expect((await upload({ employeeId: staff }, pdf(""))).error).toBe("Choose a file.");
+        expect((await upload({ employeeId: staff }, pdf(`%PDF-${"x".repeat(4 * 1024 * 1024)}`))).error).toContain("over 4 MB");
+        expect(await db.select().from(documents)).toHaveLength(0);
+    });
+    it("are deleted together with the file", async () => {
+        as(staff);
+        await upload({ employeeId: staff });
+        expect(await removeDocument({}, form({ id: (await only()).id }))).toEqual({ ok: "Document deleted" });
+        expect(await db.select().from(documentFiles)).toHaveLength(0);
+    });
+});
+
+describe("onboarding", () => {
+    const steps = () => db.insert(onboardingSteps).values([
+        { title: "Laptop", owner: "manager", dueDays: -1 }, { title: "Photo ID", owner: "person", dueDays: 3, needsFile: true },
+    ]);
+    const task = async (title: string) => (await db.select().from(onboardingTasks).where(eq(onboardingTasks.title, title)))[0];
+    const start = () => startOnboarding({}, form({ id: staff }));
+
+    it("starts once, even for a double click, with dates from the start date", async () => {
+        await steps();
+        await db.update(employees).set({ startDate: "2090-01-10" }).where(eq(employees.id, staff));
+        as(boss);
+        expect((await start()).error).toBeTruthy();
+        as(hr);
+        expect((await Promise.all([start(), start()])).filter((r) => r.ok)).toHaveLength(1);
+        expect([(await task("Laptop")).dueDate, (await task("Photo ID")).dueDate]).toEqual(["2090-01-09", "2090-01-13"]);
+        await updatePerson({}, form({ id: staff, firstName: "S", lastName: "T", email: "staff@x.test", jobTitle: "Job", employmentType: "full_time", startDate: "2090-02-10", managerId: boss }));
+        expect((await task("Laptop")).dueDate).toBe("2090-02-09");
+    });
+    it("is never late on the day it begins", async () => {
+        await steps();
+        as(hr);
+        await start();
+        expect((await task("Laptop")).dueDate >= new Date().toISOString().slice(0, 10)).toBe(true);
+    });
+    it("lets only the right people finish steps, and saves the file", async () => {
+        await steps();
+        as(hr);
+        await start();
+        const laptop = await task("Laptop"), photo = await task("Photo ID");
+        const finish = (id: string, file?: File) => { const data = form({ id }); if (file) data.append("file", file); return finishTask({}, data); };
+        as(staff);
+        expect((await finish(laptop.id)).error).toBeTruthy();
+        expect((await finish(photo.id)).error).toBe("Choose a file.");
+        expect(await finish(photo.id, new File(["%PDF-1.7"], "id.pdf"))).toEqual({ ok: "Step done" });
+        expect((await finish(photo.id, new File(["%PDF-1.7"], "id.pdf"))).error).toContain("already done");
+        expect((await db.select().from(documents)).map((d) => d.employeeId)).toEqual([staff]);
+        as(boss);
+        expect((await finish(photo.id)).error).toContain("can't finish");
+        expect(await finish(laptop.id)).toEqual({ ok: "Step done" });
+        expect(await reopenTask({}, form({ id: laptop.id }))).toEqual({ ok: "Step reopened" });
+        expect((await task("Laptop")).doneAt).toBeNull();
+    });
+    it("never asks managers for personal files, and only HR edits steps", async () => {
+        as(hr);
+        expect((await saveStep({}, form({ title: "X", owner: "manager", dueDays: "1", needsFile: "on" }))).error).toContain("Managers");
+        expect(await saveStep({}, form({ title: "X", owner: "hr", dueDays: "-2" }))).toEqual({ ok: "Step saved" });
+        expect(await addTask({}, form({ employeeId: staff, title: "Badge", owner: "hr", dueDate: "2090-01-01" }))).toEqual({ ok: "Step added" });
+        as(boss);
+        expect((await saveStep({}, form({ title: "X", owner: "hr", dueDays: "1" }))).error).toBeTruthy();
     });
 });
 

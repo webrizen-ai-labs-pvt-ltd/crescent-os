@@ -21,7 +21,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
         return (
             <div className="flex flex-col gap-6">
                 <div>
-                    <h1 className="text-display-xs font-semibold text-primary">This invite no longer works</h1>
+                    <h1 className="text-display-md font-semibold text-primary">This invite no longer works</h1>
                     <p className="mt-2 text-md text-tertiary">It expired or was already used. If you've joined before, sign in with your work email. Otherwise ask HR for a new invite.</p>
                 </div>
                 <Button href="/login" size="lg">Go to sign in</Button>
@@ -31,7 +31,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
     return (
         <ActionForm action={acceptInvite} className="flex flex-col gap-6">
             <div>
-                <h1 className="text-display-xs font-semibold text-primary">Welcome, {person.firstName}</h1>
+                <h1 className="text-display-md font-semibold text-primary">Welcome, {person.firstName}</h1>
                 <p className="mt-2 text-md text-tertiary">{name} uses Crescent OS for attendance, leave and people records.</p>
             </div>
             <input type="hidden" name="token" value={token} />

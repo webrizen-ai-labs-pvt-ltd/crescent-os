@@ -5,7 +5,11 @@ const nextConfig = {
     poweredByHeader: false,
     outputFileTracingRoot: import.meta.dirname,
     outputFileTracingIncludes: { "/*": ["./drizzle/**/*"] },
-    experimental: { optimizePackageImports: ["@untitledui/icons"] },
+    experimental: {
+        optimizePackageImports: ["@untitledui/icons"],
+        // Room for a 4 MB document plus the form around it. Vercel refuses anything over 4.5 MB.
+        serverActions: { bodySizeLimit: "4.3mb" },
+    },
     async headers() {
         return [
             {

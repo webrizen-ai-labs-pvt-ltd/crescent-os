@@ -1,18 +1,20 @@
 "use server";
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
-import { type Employee, employees, employmentEnum, invites, leaveRequests, roleEnum, session, timeEntries, user } from "@/db/schema";
+import { type Employee, employees, employmentEnum, invites, leaveRequests, onboardingTasks, roleEnum, session, timeEntries, user } from "@/db/schema";
 import { audit, fullName } from "@/lib/audit";
 import { appUrl } from "@/lib/auth";
-import { isDate } from "@/lib/dates";
+import { isDate, todayIn } from "@/lib/dates";
 import { emailField, type FormState, handle, optional, pgCode, read, required, UserError } from "@/lib/form";
 import { createInvite, INVITE_DAYS } from "@/lib/invites";
 import { mailConfigured, sendMailQuietly } from "@/lib/mail";
+import { giveChecklist } from "@/lib/onboarding";
+import { tellManager } from "@/lib/onboarding-mail";
 import { canEditPerson, isAdmin, isHr } from "@/lib/permissions";
 import { getCompany, requireViewer } from "@/lib/session";
 
@@ -92,13 +94,17 @@ export async function addPerson(_: FormState, form: FormData): Promise<FormState
         const input = read(personForm, form);
         const role = isAdmin(viewer) ? (input.role ?? "employee") : "employee";
         const invite = form.get("invite") === "on";
-        const { person, token } = await db.transaction(async (tx) => {
+        const onboard = form.get("onboard") === "on";
+        const { timezone } = await getCompany();
+        const { person, token, managerSteps } = await db.transaction(async (tx) => {
             await checkManager(tx, input.managerId);
             const [person] = await tx.insert(employees).values({ ...input, role }).returning();
             await audit(tx, viewer, `Added ${fullName(person)}`, { role });
-            return { person, token: invite ? await createInvite(tx, person) : null };
+            const managerSteps = onboard ? await giveChecklist(tx, viewer, person, todayIn(timezone)) : 0;
+            return { person, managerSteps, token: invite ? await createInvite(tx, person) : null };
         }).catch(emailTaken);
         if (token) await sendInvite(person, token);
+        tellManager(viewer, person, managerSteps);
         revalidatePath("/", "layout");
         redirect(`/people/${person.id}`);
     });
@@ -108,6 +114,7 @@ export async function updatePerson(_: FormState, form: FormData): Promise<FormSt
     return handle(async () => {
         const viewer = await requireViewer(isHr);
         const input = read(personForm, form);
+        const { timezone } = await getCompany();
         await db.transaction(async (tx) => {
             const person = await loadEditable(tx, viewer, form.get("id"));
             const role = isAdmin(viewer) ? (input.role ?? person.role) : person.role;
@@ -117,6 +124,11 @@ export async function updatePerson(_: FormState, form: FormData): Promise<FormSt
             const changed = (Object.keys(next) as (keyof typeof next)[]).filter((key) => (next[key] ?? null) !== person[key]);
             if (!changed.length) return;
             await tx.update(employees).set(next).where(eq(employees.id, person.id));
+            // When someone starts later or sooner than planned, their open onboarding steps move along.
+            if (changed.includes("startDate") && next.startDate > todayIn(timezone)) {
+                await tx.update(onboardingTasks).set({ dueDate: sql`greatest(${onboardingTasks.dueDate} + (${next.startDate}::date - ${person.startDate}::date), ${todayIn(timezone)}::date)` })
+                    .where(and(eq(onboardingTasks.employeeId, person.id), isNull(onboardingTasks.doneAt)));
+            }
             if (person.userId) {
                 await tx.update(user).set({ email: next.email, name: fullName(next) }).where(eq(user.id, person.userId));
                 if (changed.includes("email")) {

@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { Plus } from "@untitledui/icons/Plus";
-import { DataTable } from "@/components/app/data-table";
-import { PageHeader, Person, RoleBadge } from "@/components/app/page";
+import { Face } from "@/components/app/face";
+import { Link } from "@/components/app/link";
+import { PageHeader, RoleBadge } from "@/components/app/page";
 import { Badge } from "@/components/base/badges/badges";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { NativeSelect } from "@/components/base/select/select-native";
 import { db } from "@/db";
 import { departments, employees } from "@/db/schema";
+import { fullName } from "@/lib/audit";
 import { isHr } from "@/lib/permissions";
 import { allDepartments } from "@/lib/queries";
 import { requireViewer } from "@/lib/session";
@@ -42,14 +44,26 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                 {isHr(viewer) && <NativeSelect label="Show" name="status" defaultValue={status} className="sm:max-w-44" options={[{ label: "Working here", value: "active" }, { label: "Left", value: "left" }]} />}
                 <Button type="submit" size="md" color="secondary">Search</Button>
             </form>
-            <DataTable title={`${rows.length} ${rows.length === 1 ? "person" : "people"}`} columns={["Name", "Job title", "Department", "Email"]} empty="Nobody matches. Try a shorter search or another department."
-                rows={rows.map(({ person, department }) => ({
-                    id: person.id, href: `/people/${person.id}`,
-                    cells: [
-                        <span key="n" className="flex items-center gap-2"><Person person={person} /><RoleBadge role={person.role} />{isHr(viewer) && !person.userId && person.status === "active" && <Badge type="pill-color" size="sm" color="warning">Not invited</Badge>}</span>,
-                        person.jobTitle, department ?? "None", person.email,
-                    ],
-                }))} />
+            <p className="-mb-3 text-sm text-tertiary" role="status">{rows.length} {rows.length === 1 ? "person" : "people"}</p>
+            {rows.length ? (
+                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
+                    {rows.map(({ person, department }) => (
+                        <li key={person.id}>
+                            <Link href={`/people/${person.id}`} className="flex h-full items-start gap-4 pane p-5 outline-focus-ring transition duration-200 hover:-translate-y-0.5 focus-visible:outline-2 motion-reduce:hover:translate-y-0">
+                                <Face person={person} size="lg" />
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-md font-semibold text-primary">{fullName(person)}</span>
+                                    <span className="block truncate text-sm text-secondary">{person.jobTitle}</span>
+                                    <span className="mt-2 block truncate text-sm text-tertiary">{person.email}</span>
+                                    <span className="mt-3 flex flex-wrap gap-1.5 empty:hidden">
+                                        {department && <Badge type="pill-color" size="sm" color="gray">{department}</Badge>}<RoleBadge role={person.role} />{isHr(viewer) && !person.userId && person.status === "active" && <Badge type="pill-color" size="sm" color="warning">Not invited</Badge>}
+                                    </span>
+                                </span>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            ) : <p className="pane px-6 py-12 text-center text-md text-tertiary">Nobody matches. Try a shorter search or another department.</p>}
         </>
     );
 }

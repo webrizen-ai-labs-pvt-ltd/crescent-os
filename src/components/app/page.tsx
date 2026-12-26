@@ -1,28 +1,36 @@
 import type { ReactNode } from "react";
-import { Avatar } from "@/components/base/avatar/avatar";
 import { Badge, BadgeWithDot } from "@/components/base/badges/badges";
 import type { Employee, LeaveStatus } from "@/db/schema";
+import { roleLabel } from "@/lib/questions";
+import { cx } from "@/utils/cx";
+import { Face } from "./face";
+import { MoonSpot } from "./moon";
 
-export const PageHeader = ({ title, description, children }: { title: string; description?: string; children?: ReactNode }) => (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-            <h1 className="text-display-xs font-semibold text-primary">{title}</h1>
-            {description && <p className="mt-1 text-md text-tertiary">{description}</p>}
+/** `moon` is off where the page gives the moon a bigger spot of its own. */
+export const PageHeader = ({ title, description, before, moon = true, children }: { title: string; description?: ReactNode; before?: ReactNode; moon?: boolean; children?: ReactNode }) => (
+    <header className={cx("relative flex flex-col justify-center gap-5", moon && "min-h-34 pr-26 md:min-h-46 md:pr-46")}>
+        <div className="flex min-w-0 items-center gap-5">
+            {before}
+            <div className="min-w-0">
+                <h1 className="text-display-sm font-semibold break-words text-primary sm:text-display-lg">{title}</h1>
+                {description && <p className="mt-1 text-md text-tertiary">{description}</p>}
+            </div>
         </div>
-        {children && <div className="flex flex-wrap items-start gap-3">{children}</div>}
+        {children && <div className="flex flex-wrap items-start gap-2.5">{children}</div>}
+        {moon && <MoonSpot className="absolute top-4 right-1 w-20 md:top-9 md:right-6 md:w-30" />}
     </header>
 );
 
-export const Section = ({ title, description, action, children }: { title: string; description?: string; action?: ReactNode; children: ReactNode }) => (
-    <section className="rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-secondary px-5 py-4">
+export const Section = ({ title, description, action, className, children }: { title: string; description?: string; action?: ReactNode; className?: string; children: ReactNode }) => (
+    <section className={cx("pane p-6", className)}>
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h2 className="text-md font-semibold text-primary">{title}</h2>
-                {description && <p className="mt-0.5 text-sm text-tertiary">{description}</p>}
+                <h2 className="text-lg font-semibold tracking-tight text-primary">{title}</h2>
+                {description && <p className="text-sm text-tertiary">{description}</p>}
             </div>
             {action}
         </div>
-        <div className="p-5">{children}</div>
+        {children}
     </section>
 );
 
@@ -41,7 +49,7 @@ type Named = Pick<Employee, "firstName" | "lastName">;
 
 export const Person = ({ person, detail }: { person: Named; detail?: ReactNode }) => (
     <span className="flex items-center gap-3">
-        <Avatar size="sm" initials={`${person.firstName[0]}${person.lastName[0]}`.toUpperCase()} />
+        <Face person={person} />
         <span className="min-w-0">
             <span className="block text-sm font-medium text-primary">{person.firstName} {person.lastName}</span>
             {detail && <span className="block text-sm text-tertiary">{detail}</span>}
@@ -57,6 +65,4 @@ export const LeaveBadge = ({ status }: { status: LeaveStatus }) => (
     <BadgeWithDot type="pill-color" size="sm" color={statusLook[status][0]}>{statusLook[status][1]}</BadgeWithDot>
 );
 
-export const roleLabel = { admin: "Admin", hr: "HR", employee: "Employee" } as const;
-export const employmentLabel = { full_time: "Full time", part_time: "Part time", contractor: "Contractor", intern: "Intern" } as const;
 export const RoleBadge = ({ role }: { role: Employee["role"] }) => (role === "employee" ? null : <Badge type="pill-color" size="sm" color="brand">{roleLabel[role]}</Badge>);

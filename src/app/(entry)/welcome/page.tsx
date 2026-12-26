@@ -10,7 +10,7 @@ export default async function WelcomePage() {
     return (
         <div className="flex flex-col gap-6">
             <div>
-                <h1 className="text-display-xs font-semibold text-primary">You're in, {viewer.firstName}</h1>
+                <h1 className="text-display-md font-semibold text-primary">You're in, {viewer.firstName}</h1>
                 <p className="mt-2 text-md text-tertiary">Add a passkey and next time you'll sign in with your fingerprint, face or screen lock. There's no password to remember.</p>
             </div>
             <AddPasskeyButton next="/" size="lg" />

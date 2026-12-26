@@ -8,17 +8,20 @@ import { canSignOff, type Viewer } from "./permissions";
 export const localDay = (timezone: string) => sql<string>`to_char(${timeEntries.startedAt} at time zone ${timezone}, 'YYYY-MM-DD')`;
 export const entrySeconds = sql<number>`extract(epoch from coalesce(${timeEntries.endedAt}, now()) - ${timeEntries.startedAt})::int`;
 
+/** Leaves out unpaid breaks. */
+export const workedSeconds = sql<number>`case when ${timeEntries.paid} then ${entrySeconds} else 0 end`;
+
 export const entriesBetween = (employeeId: string, from: string, to: string, timezone: string) => {
     const day = localDay(timezone);
     const local = sql`(${timeEntries.startedAt} at time zone ${timezone})::date`;
-    return db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, note: timeEntries.note, addedBy: timeEntries.addedBy, day, seconds: entrySeconds })
+    return db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, note: timeEntries.note, addedBy: timeEntries.addedBy, kind: timeEntries.kind, paid: timeEntries.paid, day, seconds: entrySeconds, worked: workedSeconds })
         .from(timeEntries)
         .where(and(eq(timeEntries.employeeId, employeeId), sql`${local} between ${from}::date and ${to}::date`))
         .orderBy(asc(timeEntries.startedAt));
 };
 
 export const openEntry = async (employeeId: string) =>
-    (await db.select({ startedAt: timeEntries.startedAt, seconds: entrySeconds }).from(timeEntries)
+    (await db.select({ startedAt: timeEntries.startedAt, kind: timeEntries.kind, paid: timeEntries.paid, seconds: entrySeconds, worked: workedSeconds }).from(timeEntries)
         .where(and(eq(timeEntries.employeeId, employeeId), sql`${timeEntries.endedAt} is null`)))[0];
 
 export const activePeople = () => db.select().from(employees).where(eq(employees.status, "active")).orderBy(asc(employees.firstName), asc(employees.lastName));

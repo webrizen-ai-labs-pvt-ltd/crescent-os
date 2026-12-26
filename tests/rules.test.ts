@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { toCsv } from "@/lib/csv";
 import { addDays, countWorkingDays, formatDuration, isDate, todayIn, weekStart } from "@/lib/dates";
-import { canEditPerson, canSeePrivate, canSeeWork, canSignOff, type Viewer } from "@/lib/permissions";
+import { detectType, downloadHeader } from "@/lib/files";
+import { canDoTask, canEditPerson, canRemoveDocument, canSeeDocument, canSeePrivate, canSeeWork, canSignOff, isTaskFor, type Viewer } from "@/lib/permissions";
 import { databaseUrl, directDatabaseUrl } from "@/db/url";
 import { findAppUrl, findIpHeader, settingsProblems } from "@/lib/env";
 
@@ -56,6 +57,28 @@ describe("permissions", () => {
         expect(canSignOff(boss, "e")).toBe(true);
         expect(canSignOff(boss, "h")).toBe(false);
     });
+    it("keeps personal documents between the person and HR", () => {
+        const see = (hrOnly: boolean, employeeId: string | null = "e") => [admin, hr, boss, staff].map((v) => canSeeDocument(v, { employeeId, hrOnly, uploadedBy: "h" }));
+        expect(see(false)).toEqual([true, true, false, true]);
+        expect(see(true)).toEqual([true, true, false, false]);
+        expect(see(false, null)).toEqual([true, true, true, true]);
+        expect(canSeeDocument(hr, { employeeId: "h", hrOnly: true, uploadedBy: "a" })).toBe(false);
+    });
+    it("lets people delete only what they added themselves", () => {
+        const remove = (v: Viewer, uploadedBy: string, about: Viewer | null = staff) => canRemoveDocument(v, { employeeId: about?.id ?? null, hrOnly: false, uploadedBy }, about && target(about));
+        expect([remove(staff, "e"), remove(staff, "h"), remove(hr, "e"), remove(boss, "m")]).toEqual([true, false, true, false]);
+        expect([remove(hr, "a", hr), remove(hr, "h", admin)]).toEqual([false, false]);
+        expect([remove(staff, "e", null), remove(hr, "a", null)]).toEqual([false, true]);
+    });
+    it("gives each onboarding step to the right person", () => {
+        const person = { ...target(staff), managerId: "m" as string | null };
+        const mine = (owner: "person" | "manager" | "hr", who = person) => [hr, boss, staff].map((v) => isTaskFor(v, { owner }, who));
+        expect(mine("person")).toEqual([false, false, true]);
+        expect(mine("manager")).toEqual([false, true, false]);
+        expect(mine("manager", { ...person, managerId: null })).toEqual([true, false, false]);
+        expect(mine("hr")).toEqual([true, false, false]);
+        expect([hr, boss, staff].map((v) => canDoTask(v, { owner: "manager" }, person))).toEqual([true, true, false]);
+    });
 });
 
 it("makes CSV safe for spreadsheets", () => {
@@ -84,5 +107,23 @@ describe("hosting settings", () => {
         expect(settingsProblems(vercel)).toEqual([expect.stringContaining("Storage tab")]);
         expect(settingsProblems({ ...vercel, DATABASE_URL: "postgres://u:p@h/db" })).toEqual([]);
         expect(settingsProblems({})).toHaveLength(4);
+    });
+});
+
+describe("files", () => {
+    const bytes = (text: string) => new TextEncoder().encode(text);
+    it("trusts the content, not the name", () => {
+        expect(detectType(bytes("%PDF-1.7"), "a.exe")).toBe("application/pdf");
+        expect(detectType(bytes("<html><script>"), "contract.pdf")).toBeNull();
+        expect(detectType(bytes("PK\x03\x04"), "a.zip")).toBeNull();
+        expect(detectType(bytes("PK\x03\x04"), "a.docx")).toContain("wordprocessingml");
+        expect(detectType(new Uint8Array(), "a.pdf")).toBeNull();
+    });
+    it("keeps file names from breaking the download header", () => {
+        const header = downloadHeader('अनुबंध "a"\r\nX: 1.pdf');
+        expect(header).not.toMatch(/[\r\n]/);
+        expect(() => new Headers({ "Content-Disposition": header })).not.toThrow();
+        expect(decodeURIComponent(header.split("UTF-8''")[1])).toContain("अनुबंध");
+        expect(() => downloadHeader("bad\ud800.pdf")).not.toThrow();
     });
 });
