@@ -1,0 +1,31 @@
+---
+import Doc from "../layouts/Doc.astro";
+import Address from "../components/Address.astro";
+import { COMPANY } from "../site";
+const sections: [string, string][] = [["who", "Who runs this website"], ["documents", "Legal documents"], ["copyright", "Copyright"], ["pictures", "People and companies in the pictures"], ["marks", "Other names"]];
+---
+<Doc title="Legal notice" description="Who runs the Crescent OS website, and where to find its legal documents." updated="26 December 2026" {sections}>
+    <p slot="intro">Crescent OS is an open source project started and maintained by {COMPANY}.</p>
+    <section id="who"><h2>Who runs this website</h2><Address /></section>
+    <section id="documents">
+        <h2>Legal documents</h2>
+        <ul>
+            <li><a href="/privacy">Privacy</a>: what this website knows about you</li>
+            <li><a href="/terms">Terms</a>: the rules for using this website</li>
+            <li><a href="/licence">Licence</a>: what you may do with the software</li>
+            <li><a href="/security">Security</a>: how to report a weakness</li>
+        </ul>
+    </section>
+    <section id="copyright">
+        <h2>Copyright</h2>
+        <p>Copyright 2026 Crescent OS contributors. The software and the code of this website are available under the AGPL-3.0. If you think something here uses your work without permission, contact us with a link to it and proof that it's yours.</p>
+    </section>
+    <section id="pictures">
+        <h2>People and companies in the pictures</h2>
+        <p>The app pictures on this website show the real app filled with made-up data. Northwind and the people who work there don't exist.</p>
+    </section>
+    <section id="marks">
+        <h2>Other names</h2>
+        <p>GitHub, Docker, Vercel, Neon, Supabase and other names on this website belong to their owners. We mention them to explain how to use the software. They don't sponsor or endorse it.</p>
+    </section>
+</Doc>

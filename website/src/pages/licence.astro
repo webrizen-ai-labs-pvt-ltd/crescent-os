@@ -1,0 +1,46 @@
+---
+import Doc from "../layouts/Doc.astro";
+import { REPO } from "../site";
+const sections: [string, string][] = [["may", "What you may do"], ["must", "What you must do"], ["examples", "Common cases"], ["parts", "Other people's code"], ["contribute", "Contributing"], ["full", "Full text"]];
+---
+<Doc title="Licence" description="Crescent OS is free software under the GNU AGPL version 3. What that lets you do, and what it asks of you." updated="26 December 2026" {sections}>
+    <p slot="intro">Crescent OS is free software under the GNU Affero General Public License, version 3 (AGPL-3.0). This page is a summary to help you. The licence text is what counts.</p>
+    <section id="may">
+        <h2>What you may do</h2>
+        <ul>
+            <li>Run it for any purpose, including in a business, without paying</li>
+            <li>Read the code and change it</li>
+            <li>Share copies, with or without your changes</li>
+            <li>Charge for installing, hosting or supporting it</li>
+        </ul>
+    </section>
+    <section id="must">
+        <h2>What you must do</h2>
+        <ul>
+            <li>If you share copies, keep the licence and copyright notices, and include the source code or offer it</li>
+            <li>If you share a changed version, say that you changed it and use the same licence</li>
+            <li>If people use your changed version over a network, offer them its source code</li>
+        </ul>
+        <p>For the last point there is a setting called <code>SOURCE_URL</code>. It adds a link to your source code inside the app.</p>
+    </section>
+    <section id="examples">
+        <h2>Common cases</h2>
+        <p><strong>We run it unchanged for our staff.</strong> You don't have to publish anything.</p>
+        <p><strong>We changed it and our staff use it.</strong> Staff who use it over the network must be able to get the source of your version. You don't have to announce it to the world.</p>
+        <p><strong>We host a changed version for clients.</strong> Give the people who use it access to your version's source, under the same licence.</p>
+        <p><strong>We store our own records in it.</strong> The licence is about code. Your records, documents and settings are yours and stay private.</p>
+    </section>
+    <section id="parts">
+        <h2>Other people's code</h2>
+        <p>Crescent OS builds on other open source projects, which keep their own licences. They include Next.js, Drizzle, Better Auth, Nodemailer, Tailwind CSS, three.js and Untitled UI React. The notice for code we copied into the project is in <a href={`${REPO}/blob/main/THIRD_PARTY.md`}>THIRD_PARTY.md</a>.</p>
+        <p>This website uses Astro and three.js, both under the MIT licence, and the Instrument Sans typeface under the SIL Open Font License.</p>
+    </section>
+    <section id="contribute">
+        <h2>Contributing</h2>
+        <p>Improvements are welcome <a href={REPO}>on GitHub</a>. You keep the copyright to what you write, and you offer it under the same AGPL-3.0 licence as the rest.</p>
+    </section>
+    <section id="full">
+        <h2>Full text</h2>
+        <p>Read the <a href={`${REPO}/blob/main/LICENSE`}>copy that comes with the code</a>, or the <a href="https://www.gnu.org/licenses/agpl-3.0.html">original at gnu.org</a>.</p>
+    </section>
+</Doc>

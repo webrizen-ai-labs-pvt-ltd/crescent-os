@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../../website";
 @import "./theme.css";
 
 @plugin "tailwindcss-react-aria-components";

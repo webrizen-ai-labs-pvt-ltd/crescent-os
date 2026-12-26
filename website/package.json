@@ -1,0 +1,21 @@
+{
+    "name": "crescent-os-website",
+    "version": "0.1.0",
+    "private": true,
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "engines": {
+        "node": ">=22.18"
+    },
+    "scripts": {
+        "dev": "astro dev --port 4330",
+        "build": "astro build",
+        "preview": "astro preview --port 4330"
+    },
+    "dependencies": {
+        "@astrojs/sitemap": "^3.7.8",
+        "@fontsource-variable/instrument-sans": "^6.0.0",
+        "astro": "^7.5.3",
+        "three": "^0.188.0"
+    }
+}

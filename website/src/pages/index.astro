@@ -1,0 +1,150 @@
+---
+import Page from "../layouts/Page.astro";
+import { COMPANY, GUIDE, REPO } from "../site";
+
+const description = "Crescent OS is free, open source HR software you run yourself: people, attendance, leave, onboarding and documents for one company, with the records on your own server.";
+
+const day = [
+    { time: "9:00", title: "Clock in and the crescent starts to fill", text: "One click starts the timer. The crescent lights up block by block until the working day is done.", image: "home", alt: "The home screen: 38 minutes worked, this week's hours, and who is away today" },
+    { time: "10:30", title: "Someone new joins the team", text: "A shared checklist shows what the new person, their manager and HR each have to do, and by when.", image: "join", alt: "A new engineer's onboarding checklist with two of seven steps done" },
+    { time: "13:00", title: "Lunch goes down as a break", text: "Breaks are tracked separately from work. You decide whether your company pays for them.", image: "break", alt: "The home screen during a break, with the crescent glowing amber at the half-way point" },
+    { time: "15:00", title: "Two leave requests come in", text: "Approve or decline them on the same page that shows who will be away next.", image: "leave", alt: "The leave page with two requests waiting for approval and a list of people who are away soon" },
+    { time: "17:40", title: "The week adds up", text: "Every entry is there to check. Corrections need a reason, and you can download it all as a spreadsheet file.", image: "week", alt: "The attendance page in the dark theme, with hours worked and breaks for each day of the week" },
+];
+
+const parts = [
+    ["People", "A directory with departments and managers. Private details are shown only to that person, HR and admins."],
+    ["Attendance", "Clock in and out, paid or unpaid breaks, a weekly view, and corrections with a reason."],
+    ["Leave", "Requests, approvals, yearly allowances, public holidays, and who's away."],
+    ["Onboarding", "A checklist with due dates for each new person, so the laptop is ready on day one."],
+    ["Documents", "Contracts, IDs and certificates on each person's page, and company policies for everyone."],
+    ["Access", "Sign in with a passkey or a one-time email link. There are no passwords to steal, and an audit log records who changed what."],
+];
+
+const roles = ["Employee", "Manager", "HR", "Admin"];
+const access = [
+    ["The directory and who's away", "Yes", "Yes", "Yes", "Yes"],
+    ["Attendance and leave", "Their own", "Their own and their team's", "Everyone's", "Everyone's"],
+    ["Private personal details", "Their own", "Their own", "Everyone's", "Everyone's"],
+    ["Personal documents", "Their own, unless marked for HR only", "Their own", "Everyone's", "Everyone's"],
+    ["Approving leave and correcting time", "No", "Their team", "Everyone but themselves", "Everyone"],
+    ["Company settings and the audit log", "No", "No", "No", "Yes"],
+];
+
+const questions = [
+    ["What does it cost?", "The software is free, with no paid edition and no limit on people. You pay whoever hosts your server, database and email."],
+    ["Can Webrizen see our records?", "No. You run your own copy with your own database, and it doesn't report back to us. The hosting, database and email companies you choose do handle your data, so choose them with care."],
+    ["Is it finished?", "It's an early release, version 0.1. Everything shown on this page works today. Performance reviews and payroll preparation are planned next."],
+    ["Does it run payroll?", "Not yet. You can download attendance as a CSV file and use it in the payroll tool you already have."],
+    ["Can one installation serve several companies?", "No. Each installation is for one company, which keeps its records apart from everyone else's. Agencies can run one copy for each client."],
+    ["Does it make us compliant with employment law?", "No software can do that on its own. Rules on staff records differ by country, so check what you may store and for how long, and tell your team."],
+    ["How do we get help?", "Every setting is explained in the setup guide, and the app has its own user manual. If something is broken, open an issue on GitHub."],
+];
+
+const facts = {
+    "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Crescent OS", applicationCategory: "BusinessApplication", operatingSystem: "Docker, Vercel", description,
+    url: Astro.site!.href, license: "https://www.gnu.org/licenses/agpl-3.0.html", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, publisher: { "@type": "Organization", name: COMPANY, url: "https://webrizen.com" },
+};
+---
+<Page title="Crescent OS: open source HR you run yourself" description={description} scene>
+    <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(facts)} />
+    <main id="main">
+        <section class="hero" data-ring="hero">
+            <div class="hero-text">
+                <h1>HR that runs on your own server</h1>
+                <p>Crescent OS keeps your people, their hours, leave, onboarding and documents in one place. It's free and open source, and the records stay with you.</p>
+                <p class="buttons"><a class="button" href="#set-up">Set it up</a><a class="button quiet" href={REPO}>View the code</a></p>
+            </div>
+            <div class="dock"></div>
+        </section>
+
+        <section class="day" data-day data-ring="day">
+            <h2 class="hidden">A working day in Crescent OS</h2>
+            <div class="stage">
+                <div class="dial" aria-hidden="true"><div class="dock"></div><span data-clock>9:00</span></div>
+                <div class="slot" data-slot></div>
+                <div class="moments">
+                    {day.map((moment, i) => (
+                        <article data-moment data-on={i === 0}>
+                            <p class="when">{moment.time}</p>
+                            <h3>{moment.title}</h3>
+                            <p>{moment.text}</p>
+                            <img src={`/screens/${moment.image}.webp`} data-screen={`/screens/${moment.image}.webp`} alt={moment.alt} width="1760" height="1100" loading="lazy" />
+                        </article>
+                    ))}
+                </div>
+            </div>
+        </section>
+
+        <section class="inside" id="inside" data-ring="parts">
+            <div class="inside-list">
+                <h2>What's inside</h2>
+                <ul>
+                    {parts.map(([name, text]) => <li data-part><h3>{name}</h3><p>{text}</p></li>)}
+                </ul>
+            </div>
+            <div class="inside-ring"><div class="dock"></div></div>
+        </section>
+
+        <div class="night" data-night>
+            <section class="server" id="set-up" data-ring="server">
+                <div class="server-lead">
+                    <h2>Your company runs its own copy</h2>
+                    <p>We don't host it, and we can't see what you put in it. You need a domain name and an email account that can send mail. Then pick a way to run it.</p>
+                </div>
+                <div class="dock"></div>
+                <div class="ways">
+                    <div class="way">
+                        <h3>On your own machine, with Docker</h3>
+                        <pre tabindex="0"><code id="commands">{`git clone ${REPO}.git
+cd crescent-os
+cp .env.example .env
+docker compose up -d --build`}</code></pre>
+                        <p>Fill in <code>.env</code> before the last line. The database is created for you.</p>
+                        <button class="button" type="button" data-copy="commands" hidden>Copy the commands</button>
+                    </div>
+                    <div class="way">
+                        <h3>In the cloud, with Vercel</h3>
+                        <ol>
+                            <li>Copy the repository to your GitHub account and import it into Vercel.</li>
+                            <li>Add the settings the guide lists.</li>
+                            <li>Connect a Postgres database, such as Neon or Supabase.</li>
+                            <li>Deploy, open the address and enter your setup token.</li>
+                        </ol>
+                        <a class="button quiet" href={GUIDE}>Read the setup guide</a>
+                    </div>
+                </div>
+            </section>
+
+            <section class="access" data-ring="away">
+                <h2>People see what they need, and no more</h2>
+                <div class="scroll" tabindex="0" role="region" aria-label="Who can see and do what">
+                    <table>
+                        <thead><tr><td></td>{roles.map((role) => <th scope="col">{role}</th>)}</tr></thead>
+                        <tbody>{access.map(([what, ...who]) => <tr><th scope="row">{what}</th>{who.map((x) => <td data-no={x === "No"}>{x}</td>)}</tr>)}</tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="open">
+                <img src="/screens/sign.webp" alt="" width="1920" height="1200" loading="lazy" />
+                <div>
+                    <h2>The code is yours to read and change</h2>
+                    <p>All of the code is public under the AGPL-3.0 licence. Use it in your company for free, for as long as you like, and change whatever you want.</p>
+                    <p>If you change it and let people use your version over a network, you have to offer them its source code. That keeps every version as open as this one.</p>
+                    <p><a href="/licence">What the licence means in practice</a></p>
+                </div>
+            </section>
+
+            <section class="questions" id="questions">
+                <h2>Questions</h2>
+                <div>{questions.map(([question, answer]) => <details><summary>{question}</summary><p>{answer}</p></details>)}</div>
+            </section>
+
+            <section class="end" data-ring="end">
+                <div class="end-ring"><div class="dock"></div><h2>Start your own first day</h2></div>
+                <p class="buttons"><a class="button" href={GUIDE}>Read the setup guide</a><a class="button quiet" href={REPO}>View the code</a></p>
+            </section>
+        </div>
+    </main>
+</Page>

@@ -1,0 +1,16 @@
+---
+import Page from "./Page.astro";
+interface Props { title: string; description: string; updated: string; sections: [id: string, title: string][] }
+const { title, description, updated, sections } = Astro.props;
+---
+<Page title={`${title} | Crescent OS`} description={description}>
+    <main id="main" class="doc">
+        <h1>{title}</h1>
+        <slot name="intro" />
+        <p>Last updated {updated}.</p>
+        <div class="doc-body">
+            <aside><nav aria-label="On this page">{sections.map(([id, name]) => <a href={`#${id}`}>{name}</a>)}</nav></aside>
+            <div><slot /></div>
+        </div>
+    </main>
+</Page>

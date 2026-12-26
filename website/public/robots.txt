@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://crescent-os.webrizen.com/sitemap-index.xml

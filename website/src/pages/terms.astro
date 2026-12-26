@@ -1,0 +1,55 @@
+---
+import Doc from "../layouts/Doc.astro";
+import Address from "../components/Address.astro";
+import { COMPANY, REPO } from "../site";
+const sections: [string, string][] = [["agree", "What these terms cover"], ["software", "The software has its own licence"], ["duties", "What you are responsible for"], ["use", "Using this website"], ["name", "Name and logo"], ["warranty", "No warranty"], ["liability", "Our liability"], ["law", "Governing law"], ["changes", "Changes"], ["contact", "Contact"]];
+---
+<Doc title="Terms" description="The terms for using the Crescent OS website, and how they relate to the software's open source licence." updated="26 December 2026" {sections}>
+    <p slot="intro">These terms are for this website. The software itself comes under an open source licence, and nothing here takes away a right that licence gives you.</p>
+    <section id="agree">
+        <h2>What these terms cover</h2>
+        <p>By using crescent-os.webrizen.com you agree to these terms. The site is run by {COMPANY} ("we", "us"). If you use it for a company, you agree on that company's behalf.</p>
+    </section>
+    <section id="software">
+        <h2>The software has its own licence</h2>
+        <p>Crescent OS is available under the <a href="/licence">GNU Affero General Public License, version 3</a>. That licence decides how you may use, copy, change and share the software. If these terms and the licence ever disagree about the software, the licence wins.</p>
+        <p>The software is free of charge. We don't host it for you, and downloading it doesn't entitle you to support, updates or a particular level of service.</p>
+    </section>
+    <section id="duties">
+        <h2>What you are responsible for</h2>
+        <p>If you install Crescent OS, you run it. That includes:</p>
+        <ul>
+            <li>keeping your server, settings and secret keys safe</li>
+            <li>making backups and installing updates</li>
+            <li>following the employment, tax and data protection laws that apply to you</li>
+            <li>telling your staff what you record about them and why</li>
+            <li>checking hours and leave balances before you pay anyone from them</li>
+        </ul>
+    </section>
+    <section id="use">
+        <h2>Using this website</h2>
+        <p>Please don't try to break into the site, overload it, or use it to spread malware or break the law. If you've found a weakness, the <a href="/security">security page</a> explains how to tell us.</p>
+        <p>The site describes the software as it is when we write each page. The software changes, and what the <a href={REPO}>source code</a> does is what counts. The site links to pages that others run, such as GitHub and Vercel. We aren't responsible for those.</p>
+    </section>
+    <section id="name">
+        <h2>Name and logo</h2>
+        <p>You may use the name Crescent OS and its logo to refer to this project truthfully. Please don't use them in a way that suggests we made, checked or endorse your own product or version.</p>
+    </section>
+    <section id="warranty">
+        <h2>No warranty</h2>
+        <p>This website is provided as it is. We don't promise that it will always be available or free of mistakes. Nothing on it is legal, tax or HR advice. The software comes without any warranty, as sections 15 and 16 of its licence explain.</p>
+    </section>
+    <section id="liability">
+        <h2>Our liability</h2>
+        <p>As far as the law allows, we aren't liable for indirect losses, lost profits, or lost data that result from using this website. Nothing in these terms limits a liability that the law doesn't let us limit.</p>
+    </section>
+    <section id="law">
+        <h2>Governing law</h2>
+        <p>These terms are governed by the laws of India, and the courts of Patna, Bihar have exclusive jurisdiction. If you are a consumer, you keep any protection that the law of your home country gives you.</p>
+    </section>
+    <section id="changes">
+        <h2>Changes</h2>
+        <p>We may update these terms. The date at the top shows when they last changed, and the new terms apply from then on.</p>
+    </section>
+    <section id="contact"><h2>Contact</h2><Address /></section>
+</Doc>

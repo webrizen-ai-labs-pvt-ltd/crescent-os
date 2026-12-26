@@ -1,0 +1,39 @@
+---
+import Doc from "../layouts/Doc.astro";
+import { CONTACT, GUIDE } from "../site";
+const sections: [string, string][] = [["report", "Report a weakness"], ["include", "What to include"], ["rules", "While you're testing"], ["built", "How the app protects records"], ["you", "What you need to do"]];
+---
+<Doc title="Security" description="How to report a security problem in Crescent OS, and how the app protects staff records." updated="26 December 2026" {sections}>
+    <p slot="intro">Staff records are sensitive. If you find a way to reach records that you shouldn't, please tell us privately before you tell anyone else.</p>
+    <section id="report">
+        <h2>Report a weakness</h2>
+        <p>Write to us through the <a href={CONTACT}>contact page</a> and put "Crescent OS security" in your message. Please don't open a public issue on GitHub, because that would show the problem to everyone before there is a fix.</p>
+        <p>We'll look into it, tell you what we find, and credit you when the fix is published if you'd like that. We don't pay rewards at the moment.</p>
+    </section>
+    <section id="include">
+        <h2>What to include</h2>
+        <ul>
+            <li>What someone could do with the weakness</li>
+            <li>The steps to see it for yourself</li>
+            <li>The version or commit you tested, and whether it ran on Docker or Vercel</li>
+        </ul>
+    </section>
+    <section id="rules">
+        <h2>While you're testing</h2>
+        <p>Test on your own installation with made-up people. Other companies' installations belong to them, so don't test those without their permission. If you come across real personal data, stop, don't keep a copy, and tell us.</p>
+    </section>
+    <section id="built">
+        <h2>How the app protects records</h2>
+        <ul>
+            <li>People sign in with a passkey or a one-time email link. There are no passwords to guess, reuse or leak.</li>
+            <li>What each person can open depends on their role and who reports to them.</li>
+            <li>Documents can be marked so that only HR and admins can open them.</li>
+            <li>An audit log records who changed what.</li>
+            <li>A new installation can only be claimed with a setup token that you choose.</li>
+        </ul>
+    </section>
+    <section id="you">
+        <h2>What you need to do</h2>
+        <p>You run the server, so part of the job is yours: use HTTPS, keep the secret settings secret, limit who can read the server logs, install updates and make backups. The <a href={GUIDE}>setup guide</a> covers each of these.</p>
+    </section>
+</Doc>

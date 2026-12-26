@@ -1,0 +1,50 @@
+---
+import Doc from "../layouts/Doc.astro";
+import Address from "../components/Address.astro";
+import { COMPANY } from "../site";
+const sections: [string, string][] = [["site", "When you visit this website"], ["write", "When you contact us"], ["software", "When your company uses Crescent OS"], ["share", "Who we share data with"], ["keep", "How long we keep it"], ["rights", "Your rights"], ["changes", "Changes to this policy"], ["contact", "Contact"]];
+---
+<Doc title="Privacy" description="What the Crescent OS website knows about you, and why Webrizen never sees the records in your company's own installation." updated="26 December 2026" {sections}>
+    <p slot="intro">This website has no cookies, no analytics, no adverts and no sign-up. The records your company keeps in Crescent OS are on your company's own server, where we can't see them.</p>
+    <section id="site">
+        <h2>When you visit this website</h2>
+        <p>This policy covers crescent-os.webrizen.com, which is run by {COMPANY} ("we", "us").</p>
+        <p>The site doesn't set cookies or store anything in your browser. Its fonts, pictures and scripts come from the site itself, so opening a page doesn't tell any advertising or tracking company about you.</p>
+        <p>Like every web server, ours receives technical details with each request: your IP address, the page you asked for, the time, and the type of browser and device you use. Our hosting company, Vercel, processes them to deliver the pages and to protect the site from attacks. We rely on our legitimate interest in running a site that works and is secure.</p>
+    </section>
+    <section id="write">
+        <h2>When you contact us</h2>
+        <p>If you write to us, we receive your address, your name if you give it, and whatever you put in the message. We use it to reply and to deal with your request, and for nothing else.</p>
+        <p>Bug reports, questions and code sent through GitHub are public and fall under GitHub's own privacy statement. Please don't include personal data about your staff in them.</p>
+    </section>
+    <section id="software">
+        <h2>When your company uses Crescent OS</h2>
+        <p>Crescent OS is software that a company installs and runs for itself. That company decides which records to keep, where to store them, who can open them and when to delete them. In data protection law it is the controller, or under India's Digital Personal Data Protection Act the data fiduciary.</p>
+        <p>We don't run those installations and have no access to them. The software has no code that sends usage data or records to us.</p>
+        <p>If you are an employee and have a question about your records, ask your employer. We don't have the records and can't look them up, change them or delete them.</p>
+    </section>
+    <section id="share">
+        <h2>Who we share data with</h2>
+        <p>We don't sell personal data. We share it only with:</p>
+        <ul>
+            <li>Vercel, which hosts this website</li>
+            <li>the company that provides our email, if you write to us</li>
+            <li>authorities, where the law requires it</li>
+        </ul>
+        <p>These companies may process data outside your country, including in the United States.</p>
+    </section>
+    <section id="keep">
+        <h2>How long we keep it</h2>
+        <p>Server logs are kept by our hosting company for a limited time and then deleted. We keep messages for as long as we need them to deal with your request, and longer only if the law requires it.</p>
+    </section>
+    <section id="rights">
+        <h2>Your rights</h2>
+        <p>Depending on where you live, you can ask us for a copy of the personal data we hold about you, and ask us to correct it, delete it or stop using it. You can also withdraw a consent you gave. Contact us to do any of this. It's free.</p>
+        <p>If you aren't satisfied with our answer, you can complain to the data protection authority in your country.</p>
+    </section>
+    <section id="changes">
+        <h2>Changes to this policy</h2>
+        <p>If this site starts to handle data differently, we'll update this page first and change the date at the top.</p>
+    </section>
+    <section id="contact"><h2>Contact</h2><Address /></section>
+</Doc>
