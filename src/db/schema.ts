@@ -150,6 +150,7 @@ export const timeEntries = pgTable("time_entries", {
     note: text("note"),
 }, (t) => [
     index("time_entries_employee_idx").on(t.employeeId, t.startedAt),
+    index("time_entries_started_idx").on(t.startedAt),
     uniqueIndex("time_entries_one_open").on(t.employeeId).where(sql`${t.endedAt} is null`),
     check("time_entries_order", sql`${t.endedAt} is null or ${t.endedAt} >= ${t.startedAt}`),
 ]);

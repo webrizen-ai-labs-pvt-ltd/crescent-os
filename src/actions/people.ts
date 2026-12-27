@@ -76,6 +76,8 @@ async function keepOneAdmin(tx: Tx, leaving: string) {
 
 async function checkManager(tx: Tx, managerId: string | null, personId?: string) {
     if (!managerId) return;
+    // One manager change at a time, or two made at the same moment could still form a loop.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('crescent:managers'))`);
     const [manager] = await tx.select({ id: employees.id }).from(employees).where(and(eq(employees.id, managerId), eq(employees.status, "active")));
     if (!manager) throw new UserError("Choose a manager who still works here.");
     if (!personId) return;

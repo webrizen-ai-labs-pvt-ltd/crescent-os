@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { toCsv } from "@/lib/csv";
-import { addDays, countWorkingDays, formatDuration, isDate, todayIn, weekStart } from "@/lib/dates";
-import { detectType, downloadHeader } from "@/lib/files";
+import { csvRows } from "@/lib/csv";
+import { addDays, countWorkingDays, formatDuration, isDate, isTimezone, todayIn, weekStart } from "@/lib/dates";
+import { detectType, downloadHeader, safeFileName } from "@/lib/files";
 import { canDoTask, canEditPerson, canRemoveDocument, canSeeDocument, canSeePrivate, canSeeWork, canSignOff, isTaskFor, type Viewer } from "@/lib/permissions";
 import { databaseUrl, directDatabaseUrl } from "@/db/url";
 import { findAppUrl, findIpHeader, settingsProblems } from "@/lib/env";
@@ -12,6 +12,13 @@ describe("dates", () => {
         expect(isDate("2026-02-30")).toBe(false);
         expect(isDate("2026-2-3")).toBe(false);
         expect(isDate(null)).toBe(false);
+        expect(isDate("0026-12-01")).toBe(false);
+        expect(isDate("9999-12-31")).toBe(false);
+    });
+    it("knows a time zone by either of its names, and refuses offsets", () => {
+        for (const zone of ["Asia/Kolkata", "Asia/Calcutta", "UTC", "America/Port-au-Prince", "America/Argentina/Buenos_Aires"]) expect(isTimezone(zone)).toBe(true);
+        for (const zone of ["", "Mars/Base", "+05:30", "x'; drop table company"]) expect(isTimezone(zone)).toBe(false);
+        for (const zone of Intl.supportedValuesOf("timeZone")) expect(isTimezone(zone)).toBe(true);
     });
     it("counts working days without weekends and holidays", () => {
         const week = [1, 2, 3, 4, 5];
@@ -82,7 +89,7 @@ describe("permissions", () => {
 });
 
 it("makes CSV safe for spreadsheets", () => {
-    expect(toCsv([["=1+1", 'say "hi"', "a,b"]])).toBe('\uFEFF"\'=1+1","say ""hi""","a,b"\r\n');
+    expect(csvRows([["=1+1", 'say "hi"', "a,b"]])).toBe('"\'=1+1","say ""hi""","a,b"\r\n');
 });
 
 describe("hosting settings", () => {
@@ -126,4 +133,15 @@ describe("files", () => {
         expect(decodeURIComponent(header.split("UTF-8''")[1])).toContain("अनुबंध");
         expect(() => downloadHeader("bad\ud800.pdf")).not.toThrow();
     });
+});
+
+describe("downloaded file names", () => {
+    it("always end in what the file really is", () => {
+        expect(safeFileName("report.html", "application/pdf")).toBe("report.html.pdf");
+        expect(safeFileName("photo.JPEG", "image/jpeg")).toBe("photo.JPEG");
+        expect(safeFileName("", "image/png")).toBe("document.png");
+        expect(safeFileName(`${"x".repeat(3000)}.pdf`, "application/pdf")).toHaveLength(200);
+        expect(safeFileName(`${"x".repeat(3000)}.exe`, "application/pdf")).toMatch(/^x+\.pdf$/);
+    });
+    it("can't hide their ending with reversed text", () => expect(safeFileName("\u202efdp.exe", "application/pdf")).toBe("fdp.exe.pdf"));
 });

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db, type Tx } from "@/db";
 import { company, departments, holidays, leaveTypes } from "@/db/schema";
 import { audit } from "@/lib/audit";
-import { formatDate, isDate } from "@/lib/dates";
+import { formatDate, isDate, isTimezone } from "@/lib/dates";
 import { type FormState, handle, pgCode, read, required, UserError } from "@/lib/form";
 import { mailConfigured, sendMail } from "@/lib/mail";
 import { isAdmin, isHr, type Viewer } from "@/lib/permissions";
@@ -27,7 +27,7 @@ export async function saveCompany(_: FormState, form: FormData): Promise<FormSta
     return change(isAdmin, async (tx, viewer) => {
         const input = read(z.object({
             name: required("a company name"),
-            timezone: z.string().refine((zone) => Intl.supportedValuesOf("timeZone").includes(zone) || zone === "UTC", "Choose a time zone from the list."),
+            timezone: z.string().refine(isTimezone, "Choose a time zone from the list."),
             hoursPerDay: z.coerce.number("Enter the hours in a working day.").min(1, "Enter at least 1 hour.").max(24, "A day has at most 24 hours."),
         }), form);
         const workDays = z.array(z.coerce.number().int().min(0).max(6)).min(1, "Choose at least one working day.").parse(form.getAll("workDays"));

@@ -1,17 +1,37 @@
+const formats = new Map<string, Intl.DateTimeFormat>();
+/** Building a formatter is slow, and an export needs hundreds of thousands of dates, so each kind is built once. */
+const format = (locale: string, options: Intl.DateTimeFormatOptions) => {
+    const key = locale + JSON.stringify(options);
+    let found = formats.get(key);
+    if (!found) formats.set(key, (found = new Intl.DateTimeFormat(locale, options)));
+    return found;
+};
+
 /** Calendar dates are plain "YYYY-MM-DD" strings, so they never shift between time zones. */
 const DAY = 86_400_000;
 const parse = (date: string) => Date.parse(`${date}T00:00:00Z`);
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
+/** A real date in a year someone could mean. Years far away are typing mistakes. */
 export const isDate = (value: unknown): value is string =>
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parse(value)) && iso(parse(value)) === value;
+    typeof value === "string" && /^(19|20)\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parse(value)) && iso(parse(value)) === value;
+
+/** Browsers and servers don't always list the same names (Asia/Kolkata or Asia/Calcutta), so any name the server understands is fine. */
+export const isTimezone = (value: string) => {
+    if (!/^[A-Za-z]+([_/+-][A-Za-z0-9]+)*$/.test(value)) return false; // offsets such as "+05:30" mean the opposite to Postgres
+    try {
+        return Boolean(format("en-GB", { timeZone: value }));
+    } catch {
+        return false;
+    }
+};
 
 export const addDays = (date: string, days: number) => iso(parse(date) + days * DAY);
 export const weekday = (date: string) => new Date(parse(date)).getUTCDay();
 /** Monday of the week containing `date`. */
 export const weekStart = (date: string) => addDays(date, -((weekday(date) + 6) % 7));
 
-export const todayIn = (timezone: string, now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(now);
+export const todayIn = (timezone: string, now = new Date()) => format("en-CA", { timeZone: timezone }).format(now);
 
 export function countWorkingDays(start: string, end: string, workDays: number[], holidays: Iterable<string>) {
     const off = new Set(holidays);
@@ -24,15 +44,15 @@ export function countWorkingDays(start: string, end: string, workDays: number[],
 }
 
 export const formatDate = (date: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) =>
-    new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(parse(date));
+    format("en-GB", { ...options, timeZone: "UTC" }).format(parse(date));
 
 export const formatRange = (start: string, end: string) => (start === end ? formatDate(start) : `${formatDate(start)} to ${formatDate(end)}`);
 
 export const formatTime = (at: Date, timezone: string) =>
-    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(at);
+    format("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(at);
 
 export const formatStamp = (at: Date, timezone: string) =>
-    new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(at);
+    format("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(at);
 
 /** For short stretches such as breaks: "12m", then "1h 05m". */
 export const formatShort = (seconds: number) => (seconds < 3600 ? `${Math.floor(seconds / 60)}m` : formatDuration(seconds));

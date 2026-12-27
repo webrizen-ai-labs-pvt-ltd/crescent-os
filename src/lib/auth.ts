@@ -30,6 +30,8 @@ export const auth = betterAuth({
     baseURL: appUrl.origin,
     secret: building ? "only-used-while-building-never-at-runtime" : process.env.AUTH_SECRET,
     database: drizzleAdapter(db, { provider: "pg", schema }),
+    // Names come from the employee record, so nobody can rename their sign-in account.
+    disabledPaths: ["/update-user"],
     session: { expiresIn: 60 * 60 * 24 * 14, updateAge: 60 * 60 * 24 },
     rateLimit: { enabled: process.env.NODE_ENV === "production", storage: "database", window: 60, max: 300,
         // Colleagues often share one office address, so these leave room for everyone arriving at once.

@@ -17,5 +17,7 @@ export async function allow(name: string, key: string, max: number, windowMs: nu
             count = case when ${expired} then 1 else rate_limit.count + 1 end,
             last_request = case when ${expired} then ${now}::bigint else rate_limit.last_request end
         returning count`);
+    // Old counts are useless, and anyone can add new ones, so clear them now and then.
+    if (Math.random() < 0.01) await db.execute(sql`delete from rate_limit where last_request < ${now - 86_400_000}::bigint`);
     return row.count <= max;
 }

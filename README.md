@@ -80,6 +80,16 @@ git pull && docker compose up -d --build                                     # u
 
 Back up before each update, and keep the copy on another machine.
 
+To go back to a backup, or to move to another server (start Crescent OS there once first). This replaces everything in the database:
+
+```sh
+docker compose stop app
+docker compose exec -T db pg_restore -U crescent -d crescent --clean --if-exists --single-transaction < crescent.dump
+docker compose start app
+```
+
+Try this once on a spare machine, so you know your backups work before you need one.
+
 ### Locked out?
 
 While `SMTP_HOST` is empty, sign-in links are printed to the server log. On Vercel these are the project's runtime logs. Clear it, restart (or redeploy), ask for a link on the sign-in page, and read it with `docker compose logs app`. Anyone who can read the server log can use those links, so set SMTP up again afterwards.

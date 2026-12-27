@@ -17,6 +17,7 @@ import { departments, employees, user } from "@/db/schema";
 import { fullName } from "@/lib/audit";
 import { formatDate, todayIn } from "@/lib/dates";
 import { documentsOf } from "@/lib/documents";
+import { isId } from "@/lib/form";
 import { tasksOf } from "@/lib/onboarding";
 import { canAddDocument, canEditPerson, canSeePrivate, canSeeWork, isAdmin, isHr } from "@/lib/permissions";
 import { detailAnswers, detailQuestions, employmentLabel, jobAnswers, jobQuestions, roleLabel, stepQuestions } from "@/lib/questions";
@@ -28,7 +29,7 @@ export const metadata: Metadata = { title: "Person" };
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
     const viewer = await requireViewer();
     const { id } = await params;
-    if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+    if (!isId(id)) notFound();
     const { timezone } = await getCompany();
     const today = todayIn(timezone);
     const [row] = await db.select({ person: employees, department: departments.name, joined: user.emailVerified }).from(employees)

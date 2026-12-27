@@ -1,0 +1,1 @@
+CREATE INDEX "time_entries_started_idx" ON "time_entries" USING btree ("started_at");

@@ -17,6 +17,9 @@ import { getCompany, requireViewer } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Leave" };
 
+/** Each request carries its own buttons, so a very long list would make the page slow to open. */
+const MANY = 50;
+
 export default async function LeavePage() {
     const viewer = await requireViewer();
     const { timezone } = await getCompany();
@@ -57,7 +60,8 @@ export default async function LeavePage() {
 
             {isManager(viewer) && (
                 <DataTable title="Waiting for you" columns={["Name", "Dates", "Days", "Reason", ""]} empty="No requests to review."
-                    rows={waiting.map(({ request, person, type }) => ({
+                    description={waiting.length > MANY ? `The first ${MANY} of ${waiting.length}, soonest first.` : undefined}
+                    rows={waiting.slice(0, MANY).map(({ request, person, type }) => ({
                         id: request.id,
                         cells: [
                             <Person key="p" person={person} detail={type} />, formatRange(request.startDate, request.endDate), request.days, request.reason ?? "",

@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { ClockCard } from "@/components/app/clock-card";
 import { lightAt } from "@/brand/light";
 import { DataTable } from "@/components/app/data-table";
@@ -14,10 +14,13 @@ import { employees, leaveRequests, passkey, timeEntries } from "@/db/schema";
 import { addDays, formatDate, formatDuration, formatTime, todayIn, weekStart } from "@/lib/dates";
 import { tasksFor } from "@/lib/onboarding";
 import { canSeeWork, isHr, isManager } from "@/lib/permissions";
-import { activePeople, entriesBetween, workedSeconds } from "@/lib/queries";
+import { activePeople, entriesBetween, workedSeconds, startedBetween } from "@/lib/queries";
 import { getCompany, requireViewer } from "@/lib/session";
 
-export default async function HomePage() {
+/** Rows shown before asking for the rest. Hundreds of rows make the page slow to open. */
+const MANY = 50;
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ team?: string | string[] }> }) {
     const viewer = await requireViewer();
     const { timezone, hoursPerDay } = await getCompany();
     const today = todayIn(timezone);
@@ -32,11 +35,13 @@ export default async function HomePage() {
     ]);
     const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index)).map((day) => ({ day, seconds: week.filter((entry) => entry.day === day).reduce((sum, entry) => sum + entry.worked, 0) }));
 
+    const everyone = (await searchParams).team === "all";
     const team = isManager(viewer) ? people.filter((person) => person.id !== viewer.id && canSeeWork(viewer, person.id)) : [];
     const worked = team.length ? await db.select({
         employeeId: timeEntries.employeeId, seconds: sql<number>`sum(${workedSeconds})::int`, open: sql<"work" | "break" | null>`max(case when ${timeEntries.endedAt} is null then ${timeEntries.kind}::text end)`,
-    }).from(timeEntries).where(sql`(${timeEntries.startedAt} at time zone ${timezone})::date = ${today}::date or ${timeEntries.endedAt} is null`).groupBy(timeEntries.employeeId) : [];
+    }).from(timeEntries).where(or(startedBetween(today, today, timezone), isNull(timeEntries.endedAt))).groupBy(timeEntries.employeeId) : [];
     const byPerson = new Map(worked.map((row) => [row.employeeId, row]));
+    const hidden = isManager(viewer) && tasks.length > MANY;
     const awayIds = new Set(away.map((row) => row.person.id));
 
     return (
@@ -58,7 +63,7 @@ export default async function HomePage() {
                     )}
                 </Section>
             </div>
-            {tasks.length > 0 && <Section title="To do"><TaskList viewer={viewer} tasks={tasks} today={today} showPerson /></Section>}
+            {tasks.length > 0 && <Section title="To do" description={hidden ? `The first ${MANY} of ${tasks.length}, most urgent first. The rest are on the Onboarding page.` : undefined}><TaskList viewer={viewer} tasks={hidden ? tasks.slice(0, MANY) : tasks} today={today} showPerson /></Section>}
             {!keys.length && (
                 <Section title="Sign in faster" description="Use your fingerprint, face or screen lock instead of an email link."><AddPasskeyButton /></Section>
             )}
@@ -71,7 +76,8 @@ export default async function HomePage() {
                 </Section>
             ) : team.length > 0 && (
                 <DataTable title={isHr(viewer) ? "Everyone today" : "Your team today"} columns={["Name", "Status", "Worked"]} empty="Nobody yet."
-                    rows={team.map((person) => {
+                    action={team.length > MANY && <Button href={everyone ? "/" : "/?team=all"} size="sm" color="secondary">{everyone ? "Show fewer" : `Show all ${team.length}`}</Button>}
+                    rows={(everyone ? team : team.slice(0, MANY)).map((person) => {
                         const row = byPerson.get(person.id);
                         const [color, label] = row?.open === "break" ? ["warning", "On a break"] as const : row?.open ? ["success", "Working"] as const : awayIds.has(person.id) ? ["blue", "On leave"] as const : row ? ["gray", "Clocked out"] as const : ["gray", "Not in"] as const;
                         return {

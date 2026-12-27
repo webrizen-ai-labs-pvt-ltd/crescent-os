@@ -2,7 +2,7 @@ import "server-only";
 import { asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import { type Document, documentFiles, documents, employees } from "@/db/schema";
-import { detectType, MAX_FILE_BYTES } from "./files";
+import { detectType, MAX_FILE_BYTES, safeFileName } from "./files";
 import { UserError } from "./form";
 import { canSeeDocument, type Viewer } from "./permissions";
 import { allow } from "./throttle";
@@ -14,11 +14,10 @@ export async function readUpload(viewer: Viewer, value: FormDataEntryValue | nul
     if (!(value instanceof File) || !value.size) throw new UserError("Choose a file.");
     if (value.size > MAX_FILE_BYTES) throw new UserError("This file is over 4 MB. Choose a smaller one.");
     const data = Buffer.from(await value.arrayBuffer());
-    const fileName = value.name.replace(/\p{Cc}/gu, "").slice(-200) || "document";
-    const mimeType = detectType(data, fileName);
+    const mimeType = detectType(data, value.name);
     if (!mimeType) throw new UserError("Use a PDF, Word (.docx), JPG, PNG or WebP file.");
     if (!(await allow("upload", viewer.id, 60, 60 * 60_000))) throw new UserError("That's a lot of files at once. Try again in an hour.");
-    return { data, fileName, mimeType, size: data.length };
+    return { data, fileName: safeFileName(value.name, mimeType), mimeType, size: data.length };
 }
 
 export async function saveDocument(tx: Tx, { data, ...file }: Upload, about: { employeeId: string | null; name?: string | null; hrOnly?: boolean; uploadedBy: string }) {

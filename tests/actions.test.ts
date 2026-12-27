@@ -25,6 +25,7 @@ import { clockIn, clockOut, endBreak, saveEntry, startBreak } from "@/actions/at
 import { cancelLeave, decideLeave, requestLeave } from "@/actions/leave";
 import { addDocument, removeDocument } from "@/actions/documents";
 import { addTask, finishTask, reopenTask, saveStep, startOnboarding } from "@/actions/onboarding";
+import { GET as exportTime } from "@/app/(app)/attendance/export/route";
 import { GET as download } from "@/app/(app)/documents/[id]/route";
 import { markAsLeft, updateDetails, updatePerson } from "@/actions/people";
 import { db } from "@/db";
@@ -309,5 +310,39 @@ describe("limits", () => {
         expect(await allow("t", "b", 3, 60_000)).toBe(true);
         await db.execute(sql`update rate_limit set last_request = last_request - 61000`);
         expect(await allow("t", "a", 3, 60_000)).toBe(true);
+    });
+});
+
+describe("under pressure", () => {
+    const range = { from: "2026-03-01", to: "2026-03-31" };
+    const exportCsv = async () => (await exportTime(new Request(`http://localhost/attendance/export?from=${range.from}&to=${range.to}`))).text();
+
+    it("exports everyone in name order, by company days", async () => {
+        as(hr);
+        await db.insert(employees).values(Array.from({ length: 23 }, (_, i) => ({ firstName: `P${String(i).padStart(2, "0")}`, lastName: "T", email: `p${i}@x.test`, jobTitle: "Job", startDate: "2026-01-01" })));
+        const people = await db.select().from(employees);
+        const at = (iso: string) => people.map(({ id }) => ({ employeeId: id, startedAt: new Date(iso), endedAt: new Date(Date.parse(iso) + 3_600_000) }));
+        // 1 March 00:30 and 31 March 23:00 in Kolkata, then just outside on both sides.
+        await db.insert(timeEntries).values([...at("2026-02-28T19:00:00Z"), ...at("2026-03-31T17:30:00Z"), ...at("2026-02-28T18:00:00Z"), ...at("2026-03-31T18:45:00Z")]);
+        const lines = (await exportCsv()).trim().split("\r\n");
+        expect(lines).toHaveLength(1 + people.length * 2);
+        const names = lines.slice(1).map((line) => line.split(",")[0]);
+        expect(names).toEqual([...names].sort());
+        expect(lines.at(-1)).toContain('"2026-03-31","Work","23:00","00:00","1.00"');
+    });
+    it("never lets simultaneous manager changes form a loop", async () => {
+        as(admin);
+        const change = (id: string, name: string, managerId: string) => updatePerson({}, form({ id, firstName: name, lastName: "T", email: `${name}@x.test`, jobTitle: "Job", employmentType: "full_time", startDate: "2026-01-01", managerId }));
+        // staff already reports to boss. Together these two would close the circle hr > staff > boss > hr.
+        for (let round = 0; round < 10; round++) {
+            await db.update(employees).set({ managerId: null }).where(sql`id in (${hr}, ${boss})`);
+            const results = await Promise.all([change(hr, "hr", staff), change(boss, "boss", hr)]);
+            expect(results.filter((r) => r.ok)).toHaveLength(1);
+        }
+    });
+    it("drops characters the database can't store", async () => {
+        as(staff);
+        expect(await updateDetails({}, form({ id: staff, phone: "12\u00003", address: "\u0000" }))).toEqual({ ok: "Changes saved" });
+        expect((await db.select().from(employees).where(eq(employees.id, staff)))[0]).toMatchObject({ phone: "123", address: null });
     });
 });

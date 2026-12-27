@@ -11,12 +11,16 @@ export const entrySeconds = sql<number>`extract(epoch from coalesce(${timeEntrie
 /** Leaves out unpaid breaks. */
 export const workedSeconds = sql<number>`case when ${timeEntries.paid} then ${entrySeconds} else 0 end`;
 
+/** Entries that started on these days. The first line is wide enough for any time zone and lets the index do the work; the second is exact. */
+export const startedBetween = (from: string, to: string, timezone: string) => sql`(
+    ${timeEntries.startedAt} >= (${from}::date - 1)::timestamp at time zone 'UTC' and ${timeEntries.startedAt} < (${to}::date + 2)::timestamp at time zone 'UTC'
+    and (${timeEntries.startedAt} at time zone ${timezone})::date between ${from}::date and ${to}::date)`;
+
 export const entriesBetween = (employeeId: string, from: string, to: string, timezone: string) => {
     const day = localDay(timezone);
-    const local = sql`(${timeEntries.startedAt} at time zone ${timezone})::date`;
     return db.select({ id: timeEntries.id, startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt, note: timeEntries.note, addedBy: timeEntries.addedBy, kind: timeEntries.kind, paid: timeEntries.paid, day, seconds: entrySeconds, worked: workedSeconds })
         .from(timeEntries)
-        .where(and(eq(timeEntries.employeeId, employeeId), sql`${local} between ${from}::date and ${to}::date`))
+        .where(and(eq(timeEntries.employeeId, employeeId), startedBetween(from, to, timezone)))
         .orderBy(asc(timeEntries.startedAt));
 };
 

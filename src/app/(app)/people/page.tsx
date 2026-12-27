@@ -11,19 +11,20 @@ import { NativeSelect } from "@/components/base/select/select-native";
 import { db } from "@/db";
 import { departments, employees } from "@/db/schema";
 import { fullName } from "@/lib/audit";
+import { isId } from "@/lib/form";
 import { isHr } from "@/lib/permissions";
 import { allDepartments } from "@/lib/queries";
 import { requireViewer } from "@/lib/session";
 
 export const metadata: Metadata = { title: "People" };
 
-const uuid = /^[0-9a-f-]{36}$/i;
+const PAGE = 60;
 
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
     const viewer = await requireViewer();
     const params = await searchParams;
-    const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-    const department = typeof params.department === "string" && uuid.test(params.department) ? params.department : "";
+    const q = typeof params.q === "string" ? params.q.replaceAll("\0", "").trim().slice(0, 100) : "";
+    const department = isId(params.department) ? params.department : "";
     const status = isHr(viewer) && params.status === "left" ? "left" : "active";
     const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
     const [groups, rows] = await Promise.all([
@@ -35,6 +36,8 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                 q ? or(ilike(sql`${employees.firstName} || ' ' || ${employees.lastName}`, like), ilike(employees.email, like), ilike(employees.jobTitle, like)) : undefined,
             )).orderBy(asc(employees.firstName), asc(employees.lastName)),
     ]);
+    const shown = Math.max(PAGE, Math.trunc(Number(params.show)) || 0);
+    const more = `/people?${new URLSearchParams({ q, department, status, show: String(shown + PAGE) })}`;
     return (
         <>
             <PageHeader title="People">{isHr(viewer) && <Button href="/people/new" size="md" iconLeading={<Plus data-icon />}>Add a person</Button>}</PageHeader>
@@ -47,7 +50,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
             <p className="-mb-3 text-sm text-tertiary" role="status">{rows.length} {rows.length === 1 ? "person" : "people"}</p>
             {rows.length ? (
                 <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4">
-                    {rows.map(({ person, department }) => (
+                    {rows.slice(0, shown).map(({ person, department }) => (
                         <li key={person.id}>
                             <Link href={`/people/${person.id}`} className="flex h-full items-start gap-4 pane p-5 outline-focus-ring transition duration-200 hover:-translate-y-0.5 focus-visible:outline-2 motion-reduce:hover:translate-y-0">
                                 <Face person={person} size="lg" />
@@ -64,6 +67,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                     ))}
                 </ul>
             ) : <p className="pane px-6 py-12 text-center text-md text-tertiary">Nobody matches. Try a shorter search or another department.</p>}
+            {rows.length > shown && <Button href={more} size="md" color="secondary" className="self-center">Show more</Button>}
         </>
     );
 }

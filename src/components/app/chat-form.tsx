@@ -28,10 +28,8 @@ export type ChatProps = {
     className?: string;
 };
 
-const zones = () => {
-    const all = Intl.supportedValuesOf("timeZone");
-    return ["UTC", ...all.filter((zone) => zone !== "UTC")].map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") }));
-};
+/** The company's own zone is always in the list, even when this browser calls it something else. */
+const zones = (current: string) => [...new Set([current, "UTC", ...Intl.supportedValuesOf("timeZone")])].map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") }));
 
 const Bot = ({ children, alert }: { children: ReactNode; alert?: boolean }) => (
     <div className="flex max-w-[92%] items-end gap-2.5 duration-300 animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none">
@@ -142,7 +140,7 @@ function Composer({ question, value, onAnswer, onCancel, autoFocus }: { question
     const [error, setError] = useState<string>();
     const [reveal, setReveal] = useState(false);
     const box = useRef<HTMLDivElement>(null);
-    const list = useMemo(() => (type === "timezone" ? zones() : options), [type, options]);
+    const list = useMemo(() => (type === "timezone" ? zones(typeof value === "string" && value ? value : Intl.DateTimeFormat().resolvedOptions().timeZone) : options), [type, options, value]);
     useEffect(() => {
         if (autoFocus) box.current?.querySelector<HTMLElement>("[data-first]")?.focus();
     }, [autoFocus]);

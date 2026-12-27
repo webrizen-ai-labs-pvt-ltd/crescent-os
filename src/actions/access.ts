@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { company, employees, invites, leaveTypes, user } from "@/db/schema";
 import { audit, fullName } from "@/lib/audit";
 import { auth, signInDirectly } from "@/lib/auth";
-import { todayIn } from "@/lib/dates";
+import { isTimezone, todayIn } from "@/lib/dates";
 import { emailField, type FormState, handle, read, required, UserError } from "@/lib/form";
 import { hashToken } from "@/lib/invites";
 import { allow } from "@/lib/throttle";
@@ -19,7 +19,7 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
 const setupForm = z.object({
     token: required("the setup token", 500),
     companyName: required("your company name"),
-    timezone: z.string().refine((zone) => Intl.supportedValuesOf("timeZone").includes(zone) || zone === "UTC", "Choose a time zone from the list."),
+    timezone: z.string().refine(isTimezone, "Choose a time zone from the list."),
     firstName: required("your first name", 60),
     lastName: required("your last name", 60),
     jobTitle: required("your job title"),

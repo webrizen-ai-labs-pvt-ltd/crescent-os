@@ -27,6 +27,12 @@ export const pgCode = (error: unknown): string | undefined => {
 
 export const read = <T extends z.ZodType>(schema: T, form: FormData): z.output<T> => schema.parse(Object.fromEntries(form));
 
-export const required = (label: string, max = 120) => z.string({ error: `Enter ${label}.` }).trim().min(1, `Enter ${label}.`).max(max, `Keep ${label} under ${max} characters.`);
-export const optional = (max = 500) => z.string().trim().max(max, `Keep this under ${max} characters.`).optional().transform((value) => value || null);
+/** Postgres can't store this character, and nobody types it. */
+const clean = (value: string) => value.replaceAll("\0", "");
+
+export const required = (label: string, max = 120) => z.string({ error: `Enter ${label}.` }).overwrite(clean).trim().min(1, `Enter ${label}.`).max(max, `Keep ${label} under ${max} characters.`);
+export const optional = (max = 500) => z.string().overwrite(clean).trim().max(max, `Keep this under ${max} characters.`).optional().transform((value) => value || null);
 export const emailField = z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address."));
+
+/** For ids that arrive in a web address. */
+export const isId = (value: unknown): value is string => z.uuid().safeParse(value).success;

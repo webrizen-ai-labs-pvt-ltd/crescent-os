@@ -22,4 +22,16 @@ export const downloadHeader = (fileName: string) => {
     return `attachment; filename="${fileName.replace(/[^\x20-\x7e]|["\\%]/g, "_")}"; filename*=UTF-8''${encoded}`;
 };
 
+const endings: Record<string, RegExp> = { "application/pdf": /\.pdf$/i, "image/jpeg": /\.jpe?g$/i, "image/png": /\.png$/i, "image/webp": /\.webp$/i, [DOCX]: /\.docx$/i };
+const ending: Record<string, string> = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", [DOCX]: ".docx" };
+
+/**
+ * A name that is safe to open after downloading. The ending always matches what the file is, or a "PDF" called
+ * report.html would run as a web page. Characters that reverse text are removed, because they can disguise the ending.
+ */
+export const safeFileName = (name: string, mimeType: string) => {
+    const plain = name.replace(/\p{Cc}|[\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "").trim() || "document";
+    return endings[mimeType].test(plain) ? plain.slice(-200) : plain.slice(0, 190) + ending[mimeType];
+};
+
 export const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
