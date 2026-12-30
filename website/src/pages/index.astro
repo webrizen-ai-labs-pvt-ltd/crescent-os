@@ -38,7 +38,7 @@ const questions = [
     ["Does it run payroll?", "Not yet. You can download attendance as a CSV file and use it in the payroll tool you already have."],
     ["Can one installation serve several companies?", "No. Each installation is for one company, which keeps its records apart from everyone else's. Agencies can run one copy for each client."],
     ["Does it make us compliant with employment law?", "No software can do that on its own. Rules on staff records differ by country, so check what you may store and for how long, and tell your team."],
-    ["How do we get help?", "Every setting is explained in the setup guide, and the app has its own user manual. If something is broken, open an issue on GitHub."],
+    ["How do we get help?", "Every step is explained in the installation guide, and the app has its own user manual. If something is broken, open an issue on GitHub."],
 ];
 
 const facts = {
@@ -90,7 +90,7 @@ const facts = {
             <section class="server" id="set-up" data-ring="server">
                 <div class="server-lead">
                     <h2>Your company runs its own copy</h2>
-                    <p>We don't host it, and we can't see what you put in it. You need a domain name and an email account that can send mail. Then pick a way to run it.</p>
+                    <p>We don't host it, and we can't see what you put in it. You need an email account that can send mail. Then pick a way to run it.</p>
                 </div>
                 <div class="dock"></div>
                 <div class="ways">
@@ -102,7 +102,7 @@ const facts = {
                             <li>Choose a setup code.</li>
                             <li>Open your address and answer a few questions.</li>
                         </ol>
-                        <a class="button" href={DEPLOY}>Deploy with Vercel</a>
+                        <p class="buttons"><a class="button" href={DEPLOY}>Deploy with Vercel</a><a class="button quiet" href={GUIDE}>See every step</a></p>
                     </div>
                     <div class="way">
                         <h3>On your own machine, with Docker</h3>
@@ -110,7 +110,7 @@ const facts = {
 cd crescent-os
 cp .env.example .env
 docker compose up -d --build`}</code></pre>
-                        <p>Fill in <code>.env</code> before the last line. The database is created for you. <a href={GUIDE}>Read the setup guide</a></p>
+                        <p>Fill in <code>.env</code> before the last line. The database is created for you. You also need a domain name. <a href={`${GUIDE}#docker`}>See every step</a></p>
                         <button class="button" type="button" data-copy="commands" hidden>Copy the commands</button>
                     </div>
                 </div>
@@ -143,7 +143,7 @@ docker compose up -d --build`}</code></pre>
 
             <section class="end" data-ring="end">
                 <div class="end-ring"><div class="dock"></div><h2>Start your own first day</h2></div>
-                <p class="buttons"><a class="button" href={GUIDE}>Read the setup guide</a><a class="button quiet" href={REPO}>View the code</a></p>
+                <p class="buttons"><a class="button" href={GUIDE}>Read the installation guide</a><a class="button quiet" href={REPO}>View the code</a></p>
             </section>
         </div>
     </main>

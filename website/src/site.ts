@@ -1,5 +1,5 @@
 export const REPO = "https://github.com/webrizen-ai-labs-pvt-ltd/crescent-os";
-export const GUIDE = `${REPO}#readme`;
+export const GUIDE = "/install";
 /** Copies the code, asks for a setup code and adds a database. */
 export const DEPLOY = `https://vercel.com/new/clone?${new URLSearchParams({
     "repository-url": REPO, "project-name": "crescent-os", "repository-name": "crescent-os", env: "SETUP_TOKEN",

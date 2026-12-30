@@ -1,0 +1,79 @@
+---
+import Doc from "../layouts/Doc.astro";
+import { CONTACT, DEPLOY, REPO } from "../site";
+const sections: [string, string][] = [["vercel", "Install with Vercel"], ["docker", "Install on your own server"], ["first", "Your first ten minutes"], ["domain", "Use your own domain"], ["update", "Update and back up"], ["trouble", "If something goes wrong"]];
+const caddy = `hr.example.com {
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Real-IP {remote_host}
+    }
+}`;
+---
+<Doc title="Install Crescent OS" description="How to install Crescent OS with one button on Vercel, or on your own server with Docker, and set up your company." updated="30 December 2026" {sections}>
+    <p slot="intro">Not sure which way to pick? Take Vercel. There's no server to look after, and you can start without a domain name.</p>
+    <section id="vercel">
+        <h2>Install with Vercel</h2>
+        <p>You need a GitHub account and a Vercel account. You can make both along the way.</p>
+        <ol class="steps">
+            <li><h3>Choose the button</h3><p>Vercel copies the code to your GitHub account.</p><p><a class="button" href={DEPLOY}>Deploy with Vercel</a></p></li>
+            <li><h3>Add a database</h3><p>Vercel offers this on the way. Neon and Supabase both work. Pick the region closest to your team.</p></li>
+            <li><h3>Choose a setup code</h3><p>Vercel calls it <code>SETUP_TOKEN</code>. Use at least 16 characters, and let a password manager make it and remember it. It proves the installation is yours, and it protects your email password.</p></li>
+            <li><h3>Open your address</h3><p>When Vercel has finished, visit the address it gives you. If something is missing, the page tells you what to fix.</p></li>
+        </ol>
+        <p>Vercel and the database company both have their own plans and prices. Check that the plan you pick allows business use.</p>
+    </section>
+    <section id="docker">
+        <h2>Install on your own server</h2>
+        <p>You need a server with Docker and Compose, and a domain name that points to it.</p>
+        <ol class="steps">
+            <li>
+                <h3>Get the code</h3>
+                <pre tabindex="0"><code id="get">{`git clone ${REPO}.git\ncd crescent-os\ncp .env.example .env`}</code></pre>
+                <button class="button quiet" type="button" data-copy="get" hidden>Copy the commands</button>
+            </li>
+            <li><h3>Fill in the settings</h3><p>Open <code>.env</code>. You need your address, a setup code and a database password. The file explains each one.</p></li>
+            <li>
+                <h3>Start it</h3>
+                <p>The database is created for you.</p>
+                <pre tabindex="0"><code id="start">docker compose up -d --build</code></pre>
+                <button class="button quiet" type="button" data-copy="start" hidden>Copy the command</button>
+            </li>
+            <li>
+                <h3>Add HTTPS</h3>
+                <p>Put a web server in front. With Caddy, this is the whole file, and it takes care of the certificate:</p>
+                <pre tabindex="0"><code id="caddy">{caddy}</code></pre>
+                <button class="button quiet" type="button" data-copy="caddy" hidden>Copy the file</button>
+                <p>Then set <code>CLIENT_IP_HEADER=x-real-ip</code> in <code>.env</code> and run the start command again.</p>
+            </li>
+        </ol>
+    </section>
+    <section id="first">
+        <h2>Your first ten minutes</h2>
+        <p>From here on, both ways are the same.</p>
+        <ol class="steps">
+            <li><h3>Set up your company</h3><p>Enter your setup code and answer a few questions. You become the first admin.</p><img src="/screens/install-setup.webp" alt="The setup conversation asking for the company name, the time zone and your name" width="1920" height="1200" loading="lazy" /></li>
+            <li><h3>Connect your email</h3><p>Choose <b>Connect email</b> on Home, then Gmail, Resend or another provider. The app sends you a test, and saves only if that works.</p><img src="/screens/install-email.webp" alt="The Connect email window asking for a Google address and app password" width="1920" height="1200" loading="lazy" /></li>
+            <li><h3>Add your team</h3><p>Open <b>People</b> and add someone. They get an invite by email and join with one click.</p><img src="/screens/install-invite.webp" alt="Adding a new engineer, with their staff card filling in as you answer" width="1920" height="1200" loading="lazy" /></li>
+        </ol>
+    </section>
+    <section id="domain">
+        <h2>Use your own domain</h2>
+        <p>Do this before you invite people, because passkeys belong to one address. On Vercel, add the domain to your project, set <code>APP_URL</code> to the full address, such as <code>https://hr.example.com</code>, and redeploy. On your own server, <code>APP_URL</code> is already in <code>.env</code>.</p>
+    </section>
+    <section id="update">
+        <h2>Update and back up</h2>
+        <p>Always back up first, and keep the copy somewhere else.</p>
+        <p>On Vercel, turn on backups with your database provider. To update, open your copy on GitHub and pull in the newest code. Vercel then updates the app and the database.</p>
+        <p>On your own server, the first line backs up and the second one updates:</p>
+        <pre tabindex="0"><code id="update-lines">{"docker compose exec -T db pg_dump -U crescent -Fc crescent > crescent.dump\ngit pull && docker compose up -d --build"}</code></pre>
+        <button class="button quiet" type="button" data-copy="update-lines" hidden>Copy the commands</button>
+    </section>
+    <section id="trouble">
+        <h2>If something goes wrong</h2>
+        <ul>
+            <li><b>The page says "Almost there".</b> A setting is missing. Fix what it lists, then redeploy or restart.</li>
+            <li><b>Google doesn't accept the password.</b> It needs an app password, which you make in your Google account after turning on 2-Step Verification.</li>
+            <li><b>Nobody can sign in because email stopped working.</b> Set <code>SMTP_HOST</code> to <code>log</code>, then redeploy or restart. Sign-in links now appear in the server log. Remove the setting when email works again.</li>
+        </ul>
+        <p>The <a href={`${REPO}#readme`}>full guide on GitHub</a> also covers restoring a backup. Still stuck? <a href={`${REPO}/issues`}>Open an issue</a> or <a href={CONTACT}>contact us</a>.</p>
+    </section>
+</Doc>
