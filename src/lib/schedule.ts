@@ -1,5 +1,5 @@
 import type { Company, Meeting } from "@/db/schema";
-import { addDays, formatDate, weekday } from "./dates";
+import { addDays, formatDate, momentOf, weekday } from "./dates";
 
 export type Schedule = Pick<Meeting, "startDate" | "repeats" | "endDate" | "skipped">;
 type Days = Company["workDays"];
@@ -63,7 +63,7 @@ export function repeatText({ startDate, repeats }: Schedule) {
 const codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 /** The same pattern for calendar apps. */
-export function repeatRule({ startDate, repeats, endDate }: Schedule, workDays: Days) {
+export function repeatRule({ startDate, repeats, endDate, time }: Schedule & Pick<Meeting, "time">, workDays: Days, timezone: string) {
     if (repeats === "once") return null;
     const day = codes[weekday(startDate)];
     const week = weekOfMonth(startDate);
@@ -73,5 +73,5 @@ export function repeatRule({ startDate, repeats, endDate }: Schedule, workDays: 
         fortnightly: "FREQ=WEEKLY;INTERVAL=2",
         monthly: `FREQ=MONTHLY;BYDAY=${week === 5 ? -1 : week}${day}`,
     }[repeats];
-    return endDate ? `${rule};UNTIL=${endDate.replaceAll("-", "")}T235959Z` : rule;
+    return endDate ? `${rule};UNTIL=${momentOf(endDate, time, timezone).toISOString().replace(/[-:]|\.\d+/g, "")}` : rule;
 }

@@ -8,6 +8,9 @@ export default defineConfig({
         },
     },
     test: {
+        // The files share one database server.
+        fileParallelism: false,
+        testTimeout: 20_000,
         include: ["tests/**/*.test.ts"],
         env: {
             DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5433/crescent_test",

@@ -4,13 +4,15 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
-import { company, departments, holidays, leaveTypes, taskAssignersEnum } from "@/db/schema";
+import { company, departments, holidays, leaveTypes, mailSettings, taskAssignersEnum } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { formatDate, isDate, isTimezone } from "@/lib/dates";
-import { type FormState, handle, pgCode, read, required, UserError } from "@/lib/form";
-import { mailConfigured, sendMail } from "@/lib/mail";
+import { emailField, type FormState, handle, optional, pgCode, read, required, UserError } from "@/lib/form";
+import { findMail, type MailServer, sendMail } from "@/lib/mail";
 import { isAdmin, isHr, type Viewer } from "@/lib/permissions";
-import { requireViewer } from "@/lib/session";
+import { lock } from "@/lib/secret";
+import { getCompany, requireViewer } from "@/lib/session";
+import { allow } from "@/lib/throttle";
 
 const change = (allowed: (viewer: Viewer) => boolean, run: (tx: Tx, viewer: Viewer) => Promise<string>) =>
     handle(async () => {
@@ -98,15 +100,73 @@ export async function removeHoliday(_: FormState, form: FormData): Promise<FormS
     });
 }
 
+const hosts = { google: { host: "smtp.gmail.com", port: 465 }, resend: { host: "smtp.resend.com", port: 465 } } as const;
+
+const mailForm = z.object({
+    provider: z.enum(["google", "resend", "other"], "Choose your email provider."),
+    host: optional(253).refine((value) => !value || /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i.test(value), "A server name looks like smtp.example.com."),
+    port: z.enum(["587", "465", "2525", "25"], "Choose a port.").optional().transform(Number),
+    username: optional(254),
+    password: optional(500),
+    sender: emailField,
+});
+
+/** In words an owner can act on. Mail servers answer in code. */
+const mailProblem = (error: unknown) => {
+    const { code, responseCode, message } = error as { code?: string; responseCode?: number; message?: string };
+    if (code === "EAUTH") return "The provider didn't accept the username or password. Google needs an app password, not your normal one.";
+    if (code === "EDNS" || code === "ENOTFOUND") return "There's no mail server with that name. Check the spelling.";
+    if (code === "ETIMEDOUT" || code === "ECONNECTION" || code === "ESOCKET" || code === "ECONNREFUSED") return "The mail server didn't answer. Check the server name, or try another port.";
+    if (code === "ETLS") return "The mail server doesn't offer a secure connection on this port. Try port 465.";
+    if (code === "EENVELOPE" || responseCode === 550 || responseCode === 553) return "The provider doesn't let you send from this address. Use one that belongs to your account, or verify your domain with them first.";
+    return `The mail server refused: ${(message ?? "unknown error").slice(0, 200)}`;
+};
+
+async function tryMail(server: MailServer, viewer: Viewer) {
+    if (!(await allow("mail-test", viewer.id, 10, 10 * 60_000))) throw new UserError("Too many tries. Wait 10 minutes and try again.");
+    try {
+        await sendMail({ to: viewer.email, subject: "Crescent OS can send email", lines: ["Your email settings work."] }, server);
+    } catch (error) {
+        throw new UserError(mailProblem(error));
+    }
+}
+
+/** Saves nothing until a test email has gone out, so a typing mistake can't stop people from signing in. */
+export async function saveMail(_: FormState, form: FormData): Promise<FormState> {
+    return handle(async () => {
+        const viewer = await requireViewer(isAdmin);
+        if (process.env.SMTP_HOST) throw new UserError("Email is set in your server settings. Change it there.");
+        const input = read(mailForm, form);
+        const { host, port } = input.provider === "other" ? input : hosts[input.provider];
+        if (!host || !port) throw new UserError("Enter the mail server and port.");
+        const username = input.provider === "resend" ? "resend" : input.username;
+        if ((input.provider !== "other" || username) && !(username && input.password)) throw new UserError("Enter the username and password.");
+        const password = username ? (input.provider === "google" ? input.password!.replace(/\s/g, "") : input.password) : null;
+        await tryMail({ strict: true, host, port, username, password, from: { name: (await getCompany()).name, address: input.sender } }, viewer);
+        const values = { host, port, username, password: password && lock(password), sender: input.sender };
+        await db.transaction(async (tx) => {
+            await tx.insert(mailSettings).values(values).onConflictDoUpdate({ target: mailSettings.id, set: values });
+            await audit(tx, viewer, "Connected email", { host, port, username, sender: input.sender });
+        });
+        revalidatePath("/", "layout");
+        return `Email connected. A test is on its way to ${viewer.email}`;
+    });
+}
+
+export async function removeMail(): Promise<FormState> {
+    return change(isAdmin, async (tx, viewer) => {
+        await tx.delete(mailSettings);
+        await audit(tx, viewer, "Disconnected email");
+        return "Email disconnected";
+    });
+}
+
 export async function sendTestEmail(): Promise<FormState> {
     return handle(async () => {
         const viewer = await requireViewer(isAdmin);
-        if (!mailConfigured()) throw new UserError("Set SMTP_HOST in your server settings and restart first.");
-        try {
-            await sendMail({ to: viewer.email, subject: "Crescent OS can send email", lines: ["Your email settings work."] });
-        } catch (error) {
-            throw new UserError(`The mail server refused: ${error instanceof Error ? error.message : "unknown error"}`);
-        }
+        const { server } = await findMail();
+        if (!server) throw new UserError("Connect your email first.");
+        await tryMail(server, viewer);
         return `Test email sent to ${viewer.email}`;
     });
 }

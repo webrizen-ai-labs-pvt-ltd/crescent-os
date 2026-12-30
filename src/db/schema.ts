@@ -108,6 +108,18 @@ export const company = pgTable("company", {
     createdAt: createdAt(),
 }, (t) => [check("company_single_row", sql`${t.id} = 1`)]);
 
+/** Email set up inside the app. Kept apart from `company`, which most pages load. SMTP_HOST in the server settings wins over this. */
+export const mailSettings = pgTable("mail_settings", {
+    id: integer("id").primaryKey().default(1),
+    host: text("host").notNull(),
+    port: integer("port").notNull(),
+    username: text("username"),
+    /** Locked with a key that isn't in the database. See `lib/secret.ts`. */
+    password: text("password"),
+    sender: text("sender").notNull(),
+    updatedAt: updatedAt(),
+}, (t) => [check("mail_settings_single_row", sql`${t.id} = 1`)]);
+
 export const departments = pgTable("departments", {
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull().unique(),

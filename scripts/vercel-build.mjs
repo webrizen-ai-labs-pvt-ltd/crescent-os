@@ -8,12 +8,19 @@ import { settingsProblems } from "../src/lib/env.ts";
 if (process.env.VERCEL_ENV === "production") {
     const problems = settingsProblems();
     if (problems.length) {
-        console.error(`\nCrescent OS isn't ready to deploy:\n- ${problems.join("\n- ")}\n\nAdd settings under Settings > Environment Variables, then redeploy.\n`);
-        process.exit(1);
+        // The build goes on, because a page that says what to do helps more than a failed deploy.
+        console.warn(`\nCrescent OS isn't ready yet:\n- ${problems.join("\n- ")}\n\nFix this, then redeploy.\n`);
+    } else {
+        const direct = directDatabaseUrl();
+        try {
+            await runMigrations(direct ?? databaseUrl(), { lock: Boolean(direct) });
+        } catch (error) {
+            // Stopping here keeps the version that is live now.
+            console.error(`\nThe database couldn't be updated, so nothing was deployed: ${error instanceof Error ? (error.cause?.message ?? error.message) : error}\n`);
+            process.exit(1);
+        }
+        console.log("Database is up to date.");
     }
-    const direct = directDatabaseUrl();
-    await runMigrations(direct ?? databaseUrl(), { lock: Boolean(direct) });
-    console.log("Database is up to date.");
 }
 
 const build = spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], { stdio: "inherit" });

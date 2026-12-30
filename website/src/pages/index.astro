@@ -1,6 +1,6 @@
 ---
 import Page from "../layouts/Page.astro";
-import { COMPANY, GUIDE, REPO } from "../site";
+import { COMPANY, DEPLOY, GUIDE, REPO } from "../site";
 
 const description = "Crescent OS is free, open source HR software you run yourself: people, attendance, leave, onboarding and documents for one company, with the records on your own server.";
 
@@ -95,23 +95,23 @@ const facts = {
                 <div class="dock"></div>
                 <div class="ways">
                     <div class="way">
+                        <h3>In the cloud, with Vercel</h3>
+                        <ol>
+                            <li>Choose the button below and sign in to Vercel.</li>
+                            <li>Add a database when it asks.</li>
+                            <li>Choose a setup code.</li>
+                            <li>Open your address and answer a few questions.</li>
+                        </ol>
+                        <a class="button" href={DEPLOY}>Deploy with Vercel</a>
+                    </div>
+                    <div class="way">
                         <h3>On your own machine, with Docker</h3>
                         <pre tabindex="0"><code id="commands">{`git clone ${REPO}.git
 cd crescent-os
 cp .env.example .env
 docker compose up -d --build`}</code></pre>
-                        <p>Fill in <code>.env</code> before the last line. The database is created for you.</p>
+                        <p>Fill in <code>.env</code> before the last line. The database is created for you. <a href={GUIDE}>Read the setup guide</a></p>
                         <button class="button" type="button" data-copy="commands" hidden>Copy the commands</button>
-                    </div>
-                    <div class="way">
-                        <h3>In the cloud, with Vercel</h3>
-                        <ol>
-                            <li>Copy the repository to your GitHub account and import it into Vercel.</li>
-                            <li>Add the settings the guide lists.</li>
-                            <li>Connect a Postgres database, such as Neon or Supabase.</li>
-                            <li>Deploy, open the address and enter your setup token.</li>
-                        </ol>
-                        <a class="button quiet" href={GUIDE}>Read the setup guide</a>
                     </div>
                 </div>
             </section>

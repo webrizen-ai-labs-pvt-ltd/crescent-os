@@ -12,6 +12,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { findAppUrl, findIpHeader } from "./env";
 import { sendMailQuietly } from "./mail";
+import { authSecret } from "./secret";
 import { allow } from "./throttle";
 
 const building = process.env.NEXT_PHASE === "phase-production-build";
@@ -28,7 +29,7 @@ const capture = new AsyncLocalStorage<{ token?: string }>();
 export const auth = betterAuth({
     appName: "Crescent OS",
     baseURL: appUrl.origin,
-    secret: building ? "only-used-while-building-never-at-runtime" : process.env.AUTH_SECRET,
+    secret: building ? "only-used-while-building-never-at-runtime" : authSecret(),
     database: drizzleAdapter(db, { provider: "pg", schema }),
     // Names come from the employee record, so nobody can rename their sign-in account.
     disabledPaths: ["/update-user"],

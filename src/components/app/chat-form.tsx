@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, startTransition, useActionState, useEff
 import { ArrowUp, Edit02, Eye, EyeOff } from "@untitledui/icons";
 import { Dialog, DialogTrigger, Modal, ModalOverlay } from "@/components/application/modals/modal";
 import { Button, type ButtonProps } from "@/components/base/buttons/button";
+import { isDate } from "@/lib/dates";
 import type { FormState } from "@/lib/form";
 import type { Answers, Question } from "@/lib/questions";
 import { cx } from "@/utils/cx";
@@ -188,6 +189,7 @@ function Composer({ question, value, onAnswer, onCancel, autoFocus }: { question
         const text = field.value.trim();
         if (!text && !optional) return setError(type === "choice" ? "Choose one to go on." : "I need an answer to this one.");
         if (!field.checkValidity()) return setError(type === "email" ? "That doesn't look like an email address." : field.validationMessage);
+        if (type === "date" && text && !isDate(text)) return setError("Check the year of that date.");
         onAnswer(text);
     };
     const common = {

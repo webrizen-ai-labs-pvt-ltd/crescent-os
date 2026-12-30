@@ -52,9 +52,9 @@ async function sendInvite(person: Employee, token: string) {
     }));
 }
 
-const inviteResult = (person: Employee) => mailConfigured()
+const inviteResult = async (person: Employee) => (await mailConfigured())
     ? `Invite sent to ${person.email}`
-    : "Invite created. Email isn't set up yet, so the link is in the server log";
+    : "Invite created, but email isn't set up. An admin can connect it in Settings, then send the invite again";
 
 const emailTaken = (error: unknown): never => {
     if (pgCode(error) === "23505") throw new UserError("Someone already uses that work email.");
@@ -179,7 +179,7 @@ export async function invitePerson(_: FormState, form: FormData): Promise<FormSt
         });
         await sendInvite(person, token);
         revalidatePath("/people", "layout");
-        return inviteResult(person);
+        return await inviteResult(person);
     });
 }
 

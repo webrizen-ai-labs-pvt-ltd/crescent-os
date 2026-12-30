@@ -17,7 +17,7 @@ import { allow } from "@/lib/throttle";
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
 const setupForm = z.object({
-    token: required("the setup token", 500),
+    token: required("your setup code", 500),
     companyName: required("your company name"),
     timezone: z.string().refine(isTimezone, "Choose a time zone from the list."),
     firstName: required("your first name", 60),
@@ -31,7 +31,7 @@ export async function setUpCompany(_: FormState, form: FormData): Promise<FormSt
         if (!(await allow("setup", "", 10, 15 * 60_000))) throw new UserError("Too many attempts. Wait 15 minutes and try again.");
         const input = read(setupForm, form);
         if (!timingSafeEqual(digest(input.token), digest(process.env.SETUP_TOKEN ?? randomBytes(32).toString("hex")))) {
-            throw new UserError("That setup token doesn't match SETUP_TOKEN in your server settings.");
+            throw new UserError("That setup code doesn't match SETUP_TOKEN in your server settings.");
         }
         await db.transaction(async (tx) => {
             const created = await tx.insert(company).values({ name: input.companyName, timezone: input.timezone }).onConflictDoNothing().returning();

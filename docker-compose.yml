@@ -10,7 +10,7 @@ services:
       - "127.0.0.1:${PORT:-3000}:3000"
     environment:
       APP_URL: ${APP_URL:?Set APP_URL in .env}
-      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      AUTH_SECRET: ${AUTH_SECRET:-}
       SETUP_TOKEN: ${SETUP_TOKEN:?Set SETUP_TOKEN in .env}
       DATABASE_URL: postgres://crescent:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/crescent
       SMTP_HOST: ${SMTP_HOST:-}

@@ -35,7 +35,7 @@ export const ownerLabel = { person: "New person", manager: "Manager", hr: "HR" }
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 export const setupQuestions: Question[] = [
-    { name: "token", label: "Setup token", ask: "What's your setup token?", hint: "It's the SETUP_TOKEN value from your server settings.", type: "password", max: 500 },
+    { name: "token", label: "Setup code", ask: "What's your setup code?", hint: "You chose it while installing. It's called SETUP_TOKEN in your server settings.", type: "password", max: 500 },
     { name: "companyName", label: "Company", ask: "Thanks. What's your company called?", autoComplete: "organization" },
     { name: "timezone", label: "Time zone", ask: "Which time zone does {companyName} work in?", type: "timezone" },
     { name: "firstName", label: "First name", ask: "Now about you. What's your first name?", max: 60, autoComplete: "given-name" },
@@ -150,3 +150,15 @@ export const meetingAnswers = (meeting: Meeting, peopleIds: string[], next: stri
     title: meeting.title, audience: meeting.audience, ...(meeting.departmentId && { departmentId: meeting.departmentId }), ...(peopleIds.length && { peopleIds }), repeats: meeting.repeats,
     startDate: next ?? meeting.startDate, time: meeting.time, minutes: String(meeting.minutes), showWork: meeting.showWork ? "on" : "", link: meeting.link ?? "",
 });
+
+export const mailQuestions: Question[] = [
+    { name: "provider", label: "Provider", ask: "Who sends your email?", hint: "Any provider with SMTP works.", type: "choice", options: options({ google: "Gmail or Google Workspace", resend: "Resend", other: "Another provider" }) },
+    { name: "host", label: "Mail server", ask: "What's the name of the mail server?", hint: "Your provider's help pages list it as the SMTP server.", placeholder: "smtp.example.com", max: 253, when: { name: "provider", is: "other" } },
+    { name: "port", label: "Port", ask: "Which port?", hint: "587 is the usual one.", type: "choice", options: ["587", "465", "2525", "25"].map((value) => ({ value, label: value })), when: { name: "provider", is: "other" } },
+    { name: "username", label: "Address", ask: "What's your Google email address?", type: "email", max: 254, when: { name: "provider", is: "google" } },
+    { name: "password", label: "App password", ask: "What's the app password?", hint: "Your normal password won't work. Make one at myaccount.google.com/apppasswords. Google asks for 2-Step Verification first.", type: "password", max: 500, when: { name: "provider", is: "google" } },
+    { name: "password", label: "API key", ask: "What's your Resend API key?", hint: "It starts with re_. Verify your domain with Resend first.", type: "password", max: 500, when: { name: "provider", is: "resend" } },
+    { name: "username", label: "Username", ask: "What's the username?", hint: "Often your full email address. Skip it if the server doesn't need one.", max: 254, optional: true, when: { name: "provider", is: "other" } },
+    { name: "password", label: "Password", ask: "And the password?", type: "password", max: 500, optional: true, when: { name: "provider", is: "other" } },
+    { name: "sender", label: "Sent from", ask: "Which address should emails come from?", hint: "It has to belong to your account with the provider.", type: "email", max: 254, copy: "username" },
+];

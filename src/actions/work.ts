@@ -28,6 +28,7 @@ const taskForm = z.object({
 /** "website" and "Website" are the same project, so the first spelling wins. */
 async function sameProject(tx: Tx, project: string | null) {
     if (!project) return null;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(lower(${project})))`); // two people may start it at the same moment
     const [found] = await tx.select({ name: tasks.project }).from(tasks).where(sql`lower(${tasks.project}) = lower(${project})`).limit(1);
     return found?.name ?? project;
 }
@@ -55,6 +56,8 @@ export async function saveTask(_: FormState, form: FormData): Promise<FormState>
         const rules = await getCompany();
         const input = read(taskForm, form);
         const id = form.get("id");
+        // Looked up before the transaction: asking for a second connection while holding one can leave everyone waiting for each other.
+        const meeting = await fromMeeting(viewer, rules, form);
         const person = await db.transaction(async (tx) => {
             let employeeId: string;
             if (id) {
@@ -68,7 +71,6 @@ export async function saveTask(_: FormState, form: FormData): Promise<FormState>
             const [person] = await tx.select().from(employees).where(eq(employees.id, employeeId)).for("share");
             if (!person || (!id && person.status !== "active")) throw new UserError("Choose someone who still works here.");
             if (employeeId !== viewer.id && !input.deliverable) throw new UserError(`Say what ${person.firstName} should deliver, so you both know when it's done.`);
-            const meeting = await fromMeeting(viewer, rules, form);
             const values = { ...input, project: await sameProject(tx, input.project) };
             if (id) await tx.update(tasks).set(values).where(eq(tasks.id, z.uuid().parse(id)));
             else await tx.insert(tasks).values({ ...values, ...meeting, employeeId, createdBy: viewer.id });
