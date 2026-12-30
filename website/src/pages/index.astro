@@ -1,40 +1,41 @@
 ---
+import "../styles/moon.css";
 import Page from "../layouts/Page.astro";
+import { wordmark } from "../brand/paths";
 import { COMPANY, DEPLOY, GUIDE, REPO } from "../site";
 
-const description = "Crescent OS is free, open source HR software you run yourself: people, attendance, leave, onboarding and documents for one company, with the records on your own server.";
-
-const day = [
-    { time: "9:00", title: "Clock in and the crescent starts to fill", text: "One click starts the timer. The crescent lights up block by block until the working day is done.", image: "home", alt: "The home screen: 38 minutes worked, this week's hours, and who is away today" },
-    { time: "10:30", title: "Someone new joins the team", text: "A shared checklist shows what the new person, their manager and HR each have to do, and by when.", image: "join", alt: "A new engineer's onboarding checklist with two of seven steps done" },
-    { time: "13:00", title: "Lunch goes down as a break", text: "Breaks are tracked separately from work. You decide whether your company pays for them.", image: "break", alt: "The home screen during a break, with the crescent glowing amber at the half-way point" },
-    { time: "15:00", title: "Two leave requests come in", text: "Approve or decline them on the same page that shows who will be away next.", image: "leave", alt: "The leave page with two requests waiting for approval and a list of people who are away soon" },
-    { time: "17:40", title: "The week adds up", text: "Every entry is there to check. Corrections need a reason, and you can download it all as a spreadsheet file.", image: "week", alt: "The attendance page in the dark theme, with hours worked and breaks for each day of the week" },
-];
+const description = "Crescent OS is free, open source HR software you run yourself: people, attendance, work, meetings, leave, onboarding and documents for one company, with the records on your own server.";
 
 const parts = [
-    ["People", "A directory with departments and managers. Private details are shown only to that person, HR and admins."],
-    ["Attendance", "Clock in and out, paid or unpaid breaks, a weekly view, and corrections with a reason."],
-    ["Leave", "Requests, approvals, yearly allowances, public holidays, and who's away."],
-    ["Onboarding", "A checklist with due dates for each new person, so the laptop is ready on day one."],
-    ["Documents", "Contracts, IDs and certificates on each person's page, and company policies for everyone."],
-    ["Access", "Sign in with a passkey or a one-time email link. There are no passwords to steal, and an audit log records who changed what."],
+    { id: "people", name: "People", text: "Everyone, their department and who they report to. Private details are shown only to that person, HR and admins.", alt: "The people directory with departments and managers" },
+    { id: "attendance", name: "Attendance", text: "Clock in and out, paid or unpaid breaks, and a weekly view. Download it all as a spreadsheet file.", alt: "A week of attendance with hours and breaks for each day" },
+    { id: "work", name: "Work", text: "A plan for each week. Every task says what done looks like, who owns it and when it's due.", alt: "A week of tasks for a team, with due dates" },
+    { id: "meetings", name: "Meetings", text: "The agenda fills itself from the tasks people are working on. Action points turn into tasks.", alt: "A meeting page with its agenda, notes and decisions" },
+    { id: "leave", name: "Leave", text: "Requests, approvals, yearly allowances, public holidays, and who's away next.", alt: "The leave page with balances and requests waiting for approval" },
+    { id: "onboarding", name: "Onboarding", text: "One checklist for each new person, shared between them, their manager and HR.", alt: "A new person's checklist with due dates" },
+    { id: "documents", name: "Documents", text: "Contracts, IDs and certificates on each person's page, and company policies for everyone.", alt: "The documents page with company policies" },
+    { id: "audit", name: "Audit log", text: "A record of who changed what, and when. Admins can read it, and nobody can edit it.", alt: "The audit log listing recent changes" },
 ];
 
-const roles = ["Employee", "Manager", "HR", "Admin"];
-const access = [
-    ["The directory and who's away", "Yes", "Yes", "Yes", "Yes"],
-    ["Attendance and leave", "Their own", "Their own and their team's", "Everyone's", "Everyone's"],
-    ["Private personal details", "Their own", "Their own", "Everyone's", "Everyone's"],
-    ["Personal documents", "Their own, unless marked for HR only", "Their own", "Everyone's", "Everyone's"],
-    ["Approving leave and correcting time", "No", "Their team", "Everyone but themselves", "Everyone"],
-    ["Company settings and the audit log", "No", "No", "No", "Yes"],
+const roles = [
+    { id: "employee", name: "Employee", short: "A thin crescent: their own records.", can: ["Their own hours, leave and tasks", "Their own private details", "Their own documents, unless marked for HR only", "The directory and who's away"], cannot: ["Anyone else's hours or details", "Company settings and the audit log"] },
+    { id: "manager", name: "Manager", short: "Half the moon: their team.", can: ["Their team's hours, leave and tasks", "Approving leave and correcting time for their team", "The directory and who's away"], cannot: ["Their team's private details or documents", "Company settings and the audit log"] },
+    { id: "hr", name: "HR", short: "Nearly full. The settings stay dark.", can: ["Everyone's hours, leave and tasks", "Everyone's private details and documents", "Approving leave and correcting time for anyone but themselves"], cannot: ["Company settings and the audit log", "Changing an admin's record"] },
+    { id: "admin", name: "Admin", short: "The full moon.", can: ["Everything HR can see and do", "Company settings", "The audit log"], cannot: ["Meetings they weren't invited to"] },
 ];
+
+// Mira's January 2027: hours worked each day, or null for days nobody works.
+const january = Array.from({ length: 31 }, (_, i) => {
+    const day = i + 1, weekday = (4 + i) % 7;
+    return { day, off: weekday > 4 || day === 1, leave: day >= 11 && day <= 15, hours: day === 8 ? 4 : day === 20 ? 6 : 8 };
+});
+/** The lit part of a moon, as a path in a 100 by 100 box. */
+const lit = (part: number) => `M50 0A50 50 0 0 1 50 100A${Math.abs(1 - 2 * part) * 50} 50 0 0 ${part > 0.5 ? 1 : 0} 50 0Z`;
 
 const questions = [
     ["What does it cost?", "The software is free, with no paid edition and no limit on people. You pay whoever hosts your server, database and email."],
     ["Can Webrizen see our records?", "No. You run your own copy with your own database, and it doesn't report back to us. The hosting, database and email companies you choose do handle your data, so choose them with care."],
-    ["Is it finished?", "It's an early release, version 0.1. Everything shown on this page works today. Performance reviews and payroll preparation are planned next."],
+    ["Is it finished?", "It's an early release, version 0.1. Everything shown on this page works today. Appreciation and feedback, performance reviews and payroll preparation are planned next."],
     ["Does it run payroll?", "Not yet. You can download attendance as a CSV file and use it in the payroll tool you already have."],
     ["Can one installation serve several companies?", "No. Each installation is for one company, which keeps its records apart from everyone else's. Agencies can run one copy for each client."],
     ["Does it make us compliant with employment law?", "No software can do that on its own. Rules on staff records differ by country, so check what you may store and for how long, and tell your team."],
@@ -49,102 +50,155 @@ const facts = {
 <Page title="Crescent OS: open source HR you run yourself" description={description} scene>
     <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(facts)} />
     <main id="main">
-        <section class="hero" data-ring="hero">
-            <div class="hero-text">
-                <h1>HR that runs on your own server</h1>
-                <p>Crescent OS keeps your people, their hours, leave, onboarding and documents in one place. It's free and open source, and the records stay with you.</p>
-                <p class="buttons"><a class="button" href="#set-up">Set it up</a><a class="button quiet" href={REPO}>View the code</a></p>
+        <section class="hero" data-moon="hero">
+            <h1 data-wax="hours">The working day, <br />made visible</h1>
+            <div class="hero-foot">
+                <div>
+                    <p>Crescent OS is free, open source HR software that runs on your own server. Hours, leave, work and documents, in one calm place.</p>
+                    <p class="buttons"><a class="button" href="#set-up">Set it up</a><a class="button glass" href="#inside" data-glass data-frost="7" data-tint="0.28">See the app</a></p>
+                </div>
+                <div class="dial glass" data-glass data-frost="9" data-tint="0.55" data-dial hidden>
+                    <output for="hours"><b data-hours>0h 00m</b> worked today</output>
+                    <label for="hours">Drag to pass the day</label>
+                    <input id="hours" type="range" min="0" max="480" step="5" value="285" />
+                </div>
             </div>
-            <div class="dock"></div>
         </section>
 
-        <section class="day" data-day data-ring="day">
-            <h2 class="hidden">A working day in Crescent OS</h2>
-            <div class="stage">
-                <div class="dial" aria-hidden="true"><div class="dock"></div><span data-clock>9:00</span></div>
-                <div class="slot" data-slot></div>
-                <div class="moments">
-                    {day.map((moment, i) => (
-                        <article data-moment data-on={i === 0}>
-                            <p class="when">{moment.time}</p>
-                            <h3>{moment.title}</h3>
-                            <p>{moment.text}</p>
-                            <img src={`/screens/${moment.image}.webp`} data-screen={`/screens/${moment.image}.webp`} alt={moment.alt} width="1760" height="1100" loading="lazy" />
-                        </article>
+        <section class="day" data-moon="day" id="day">
+            <div class="hold">
+                <div class="day-words">
+                    <h2 data-wax>Clock in, and the light moves</h2>
+                    <p>One click in any browser starts the day. Breaks are kept apart from work, and the week adds itself up.</p>
+                </div>
+                <p class="now" aria-hidden="true" data-now>9:00</p>
+                <div class="log glass" data-glass data-frost="16" data-tint="0.52">
+                    <ol>
+                        <li data-at="0"><span>Clocked in</span><time>9:00</time></li>
+                        <li data-at="0.385"><span>Lunch</span><time>12:20</time></li>
+                        <li data-at="0.462"><span>Back at work</span><time>13:00</time></li>
+                        <li data-at="0.985"><span>Clocked out</span><time>17:40</time></li>
+                    </ol>
+                    <fieldset class="switch"><legend>Your company decides if breaks are paid</legend>
+                        <label><input type="radio" name="paid" value="unpaid" checked /><span>Unpaid</span></label>
+                        <label><input type="radio" name="paid" value="paid" /><span>Paid</span></label>
+                    </fieldset>
+                    <p class="total" aria-live="polite">The day counts as <output data-counts>8h 00m</output></p>
+                </div>
+            </div>
+        </section>
+
+        <section class="app" data-moon="app" id="inside">
+            <div class="app-head">
+                <h2 data-wax>Eight parts, one quiet place</h2>
+                <p>All of it is included. These are real screens from the app, with a made‑up company in them.</p>
+            </div>
+            <div class="tabs glass" role="tablist" aria-label="Parts of Crescent OS" data-glass data-frost="12" data-tint="0.34">
+                {parts.map((part, i) => <button type="button" role="tab" id={`tab-${part.id}`} aria-controls={`part-${part.id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>{part.name}</button>)}
+            </div>
+            <div class="window glass" data-glass data-frost="5" data-tint="0.12">
+                {parts.map((part, i) => (
+                    <div role="tabpanel" id={`part-${part.id}`} aria-labelledby={`tab-${part.id}`} data-open={i === 0 ? "" : undefined}>
+                        <img src={`/screens/${part.id}.webp`} alt={part.alt} width="1920" height="1200" loading="lazy" decoding="async" />
+                        <p><b>{part.name}.</b> {part.text}</p>
+                    </div>
+                ))}
+            </div>
+        </section>
+
+        <section class="leave" data-moon="leave">
+            <div class="leave-words">
+                <h2 data-wax>A week off is five dark moons</h2>
+                <p>Balances, public holidays and who else is away sit next to every request. Answer this one and watch the month change.</p>
+                <div class="request glass" data-glass data-frost="16" data-tint="0.52">
+                    <p><b>Mira Sato</b> asks for annual leave</p>
+                    <p class="dates">11 to 15 January</p>
+                    <p>5 days, with 15 left after this</p>
+                    <p class="buttons" data-ask><button class="button" type="button" data-approve>Approve</button></p>
+                    <p class="buttons" data-answer hidden><span role="status">Approved</span><button class="link" type="button" data-undo>Undo</button></p>
+                </div>
+            </div>
+            <div class="month" data-month role="img" aria-label="Mira's January. Each moon is one day, and a full moon is a full day's work.">
+                <p aria-hidden="true">January <span>Each moon is one of Mira's days</span></p>
+                <ol aria-hidden="true">
+                    {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => <li class="name">{name}</li>)}
+                    {january.map(({ day, off, leave, hours }) => (
+                        <li class:list={[{ off, away: leave }]} style={day === 1 ? "grid-column:5" : `--i:${day - 11}`}>
+                            <svg viewBox="-2 -2 104 104"><circle cx="50" cy="50" r="49" />{!off && <g style={hours < 8 ? `clip-path:path("${lit(hours / 8)}")` : undefined}><image href="/moon/disc.webp" width="100" height="100" /></g>}</svg>
+                            <span>{day}</span>
+                        </li>
+                    ))}
+                </ol>
+            </div>
+        </section>
+
+        <section class="roles" data-moon="roles">
+            <div class="roles-words">
+                <h2 data-wax>Everyone sees their own side</h2>
+                <fieldset class="switch glass" data-glass data-frost="12" data-tint="0.34"><legend class="hidden">Show what each role can see</legend>
+                    {roles.map((role, i) => <label><input type="radio" name="role" value={role.id} checked={i === 0} /><span>{role.name}</span></label>)}
+                </fieldset>
+                <div class="keys" aria-live="polite">
+                    {roles.map((role, i) => (
+                        <div data-role={role.id} data-open={i === 0 ? "" : undefined}>
+                            <h3><span class="only-still">{role.name}. </span>{role.short}</h3>
+                            <ul class="yes" aria-label="Can see or do">{role.can.map((x) => <li>{x}</li>)}</ul>
+                            <ul class="no" aria-label="Can't see or do">{role.cannot.map((x) => <li>{x}</li>)}</ul>
+                        </div>
                     ))}
                 </div>
             </div>
         </section>
 
-        <section class="inside" id="inside" data-ring="parts">
-            <div class="inside-list">
-                <h2>What's inside</h2>
-                <ul>
-                    {parts.map(([name, text]) => <li data-part><h3>{name}</h3><p>{text}</p></li>)}
-                </ul>
+        <section class="setup" data-moon="setup" id="set-up">
+            <div class="setup-head">
+                <h2 data-wax>Land it on your own ground</h2>
+                <p>One copy, for your company, that we can't see into. Have an email account ready that can send mail, then choose where it lives.</p>
             </div>
-            <div class="inside-ring"><div class="dock"></div></div>
-        </section>
-
-        <div class="night" data-night>
-            <section class="server" id="set-up" data-ring="server">
-                <div class="server-lead">
-                    <h2>Your company runs its own copy</h2>
-                    <p>We don't host it, and we can't see what you put in it. You need an email account that can send mail. Then pick a way to run it.</p>
+            <div class="ways">
+                <div class="way glass" data-glass data-frost="18" data-tint="0.68">
+                    <h3>In the cloud, with Vercel</h3>
+                    <p>There's no server to look after. Free plans are enough to try it.</p>
+                    <ol>
+                        <li>Choose the button and sign in to Vercel.</li>
+                        <li>Add a database when it asks.</li>
+                        <li>Make up a setup code. You type it once to claim your copy.</li>
+                        <li>Open your address and answer a few questions.</li>
+                    </ol>
+                    <p class="buttons"><a class="button" href={DEPLOY}>Deploy with Vercel</a><a class="link" href={GUIDE}>See every step</a></p>
                 </div>
-                <div class="dock"></div>
-                <div class="ways">
-                    <div class="way">
-                        <h3>In the cloud, with Vercel</h3>
-                        <ol>
-                            <li>Choose the button below and sign in to Vercel.</li>
-                            <li>Add a database when it asks.</li>
-                            <li>Choose a setup code.</li>
-                            <li>Open your address and answer a few questions.</li>
-                        </ol>
-                        <p class="buttons"><a class="button" href={DEPLOY}>Deploy with Vercel</a><a class="button quiet" href={GUIDE}>See every step</a></p>
-                    </div>
-                    <div class="way">
-                        <h3>On your own machine, with Docker</h3>
-                        <pre tabindex="0"><code id="commands">{`git clone ${REPO}.git
+                <div class="way glass" data-glass data-frost="18" data-tint="0.68">
+                    <h3>On your own machine, with Docker</h3>
+                    <p>You need a domain name too. The database is created for you.</p>
+                    <pre tabindex="0"><code id="commands">{`git clone ${REPO}.git
 cd crescent-os
 cp .env.example .env
 docker compose up -d --build`}</code></pre>
-                        <p>Fill in <code>.env</code> before the last line. The database is created for you. You also need a domain name. <a href={`${GUIDE}#docker`}>See every step</a></p>
-                        <button class="button" type="button" data-copy="commands" hidden>Copy the commands</button>
-                    </div>
+                    <p>Fill in <code>.env</code> before the last line.</p>
+                    <p class="buttons"><button class="button" type="button" data-copy="commands" hidden>Copy the commands</button><a class="link" href={`${GUIDE}#docker`}>See every step</a></p>
                 </div>
-            </section>
+            </div>
+        </section>
 
-            <section class="access" data-ring="away">
-                <h2>People see what they need, and no more</h2>
-                <div class="scroll" tabindex="0" role="region" aria-label="Who can see and do what">
-                    <table>
-                        <thead><tr><td></td>{roles.map((role) => <th scope="col">{role}</th>)}</tr></thead>
-                        <tbody>{access.map(([what, ...who]) => <tr><th scope="row">{what}</th>{who.map((x) => <td data-no={x === "No"}>{x}</td>)}</tr>)}</tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section class="open">
-                <img src="/screens/sign.webp" alt="" width="1920" height="1200" loading="lazy" />
+        <section class="code" data-moon="code">
+            <div class="deed">
+                <h2 data-wax>No dark side</h2>
                 <div>
-                    <h2>The code is yours to read and change</h2>
-                    <p>All of the code is public under the AGPL-3.0 licence. Use it in your company for free, for as long as you like, and change whatever you want.</p>
-                    <p>If you change it and let people use your version over a network, you have to offer them its source code. That keeps every version as open as this one.</p>
-                    <p><a href="/licence">What the licence means in practice</a></p>
+                    <p>Every line of Crescent OS is public under the AGPL-3.0 licence. Use it in your company for free, for as long as you like. Read it, change it, and keep running it even if we stop.</p>
+                    <p>There's one condition. If you change it and let people use your version over a network, you have to offer them its source code too.</p>
+                    <p class="buttons"><a class="button" href={REPO}>Read the code</a><a class="link" href="/licence">What the licence means</a></p>
                 </div>
-            </section>
-
-            <section class="questions" id="questions">
+            </div>
+            <div class="questions" id="questions">
                 <h2>Questions</h2>
-                <div>{questions.map(([question, answer]) => <details><summary>{question}</summary><p>{answer}</p></details>)}</div>
-            </section>
+                <div class="glass" data-glass data-frost="18" data-tint="0.62">{questions.map(([question, answer]) => <details><summary>{question}</summary><p>{answer}</p></details>)}</div>
+            </div>
+        </section>
 
-            <section class="end" data-ring="end">
-                <div class="end-ring"><div class="dock"></div><h2>Start your own first day</h2></div>
-                <p class="buttons"><a class="button" href={GUIDE}>Read the installation guide</a><a class="button quiet" href={REPO}>View the code</a></p>
-            </section>
-        </div>
+        <section class="end" data-moon="end">
+            <h2 aria-label="Crescent OS"><svg viewBox="254 40 777 120" aria-hidden="true"><path d={wordmark} /></svg></h2>
+            <p>Your company's records, in your company's hands.</p>
+            <p class="buttons"><a class="button" href={GUIDE}>Read the installation guide</a><a class="button glass" href={REPO} data-glass data-frost="7" data-tint="0.2">View the code</a></p>
+        </section>
     </main>
 </Page>

@@ -17,7 +17,7 @@ const card = new URL("/card.jpg", Astro.site).href;
         <title>{title}</title>
         <meta name="description" content={description} />
         {index ? <link rel="canonical" href={url} /> : <meta name="robots" content="noindex" />}
-        <meta name="theme-color" content="#e9e9ef" />
+        <meta name="theme-color" content={scene ? "#000000" : "#e9ebee"} />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Crescent OS" />
         <meta property="og:title" content={title} />
@@ -26,7 +26,7 @@ const card = new URL("/card.jpg", Astro.site).href;
         <meta property="og:image" content={card} />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content="Crescent OS: a metal crescent made of 24 blocks set into layers of cut paper" />
+        <meta property="og:image:alt" content="Crescent OS: a half-lit moon beside the words The working day, made visible" />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -35,25 +35,26 @@ const card = new URL("/card.jpg", Astro.site).href;
     </head>
     <body class={scene ? "home" : "plain"}>
         <a class="skip" href="#main">Skip to content</a>
-        {scene && <canvas id="sky" aria-hidden="true"></canvas>}
+        {scene && <div class="sky" aria-hidden="true"></div>}
+        {scene && <canvas id="moon" aria-hidden="true"></canvas>}
         <header class="top">
             <a class="logo" href="/" aria-label="Crescent OS home"><Logo /></a>
-            <nav aria-label="Main">
-                <a href="/#inside" class="wide">What's inside</a>
+            <nav aria-label="Main" class:list={[{ glass: scene }]} data-glass={scene ? "" : undefined} data-frost="9" data-tint="0.46">
+                <a href="/#inside" class="wide">The app</a>
                 <a href="/#set-up">Set it up</a>
                 <a href="/#questions" class="wide">Questions</a>
                 <a href={REPO}>GitHub</a>
             </nav>
         </header>
         <slot />
-        <footer class="foot" class:list={{ dark: scene }}>
+        <footer class="foot">
             <div class="foot-about">
                 <a class="logo" href="/" aria-label="Crescent OS home"><Logo /></a>
                 <p>Open source HR software by <a href="https://webrizen.com">{COMPANY}</a>, Patna, India.</p>
             </div>
             <nav aria-label="Footer">
                 <ul>
-                    <li><a href="/#inside">What's inside</a></li>
+                    <li><a href="/#inside">The app</a></li>
                     <li><a href="/#set-up">Set it up</a></li>
                     <li><a href="/install">Installation guide</a></li>
                     <li><a href="/#questions">Questions</a></li>
