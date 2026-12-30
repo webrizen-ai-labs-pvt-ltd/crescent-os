@@ -21,19 +21,16 @@ Planned next: appreciation and feedback, performance reviews and payroll prepara
 
 The easiest way to run it: no server to look after, and HTTPS is included.
 
-1. **Import the project.** Push this repository to your GitHub account, then import it at [vercel.com/new](https://vercel.com/new). Keep the build settings as they are.
-2. **Add the settings** under Environment Variables, for the Production environment:
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fwebrizen-ai-labs-pvt-ltd%2Fcrescent-os&project-name=crescent-os&repository-name=crescent-os&env=SETUP_TOKEN&envDescription=Choose%20a%20setup%20code%20of%20at%20least%2016%20characters%20and%20keep%20it%20safe.%20You%20type%20it%20once%20to%20claim%20your%20installation.&envLink=https%3A%2F%2Fgithub.com%2Fwebrizen-ai-labs-pvt-ltd%2Fcrescent-os%23deploy-on-vercel&products=%5B%7B%22type%22%3A%22integration%22%2C%22group%22%3A%22postgres%22%7D%5D)
 
-   | Name | Value |
-   | --- | --- |
-   | `AUTH_SECRET` | A long random text, at least 32 characters |
-   | `SETUP_TOKEN` | Another random text, at least 16 characters. You type it once to claim the installation |
-   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | From your email provider. Use port 587 or 465 |
-   | `MAIL_FROM` | For example `Acme HR <hr@acme.com>` |
+1. **Choose the button.** Vercel copies the code to your GitHub account.
+2. **Add a database** when it asks. Neon and Supabase both work, and so do their free plans. Pick the region closest to your team.
+3. **Choose a setup code** (`SETUP_TOKEN`), at least 16 characters. Use a password manager to make one and keep it: it also protects sessions and your email password.
+4. **Open the address** when it's ready, enter your setup code and answer a few questions. Then choose **Connect email** on Home. It sends you a test before it saves.
 
-   A password manager can generate the two random texts, or run `openssl rand -hex 32`.
-3. **Connect a database.** In the project's Storage tab, add a Postgres database such as Neon or Supabase. Its address is added for you. Pick the region closest to your team, and set the same region under Settings > Functions.
-4. **Deploy** (or redeploy, if the first try stopped because a setting was missing; the build log says which one). Open the address and enter your `SETUP_TOKEN`.
+Something missing? The app opens a page that says what to fix.
+
+Set the same region under Settings > Functions as you chose for the database, or every page has to travel between them.
 
 **Using your own domain?** Add it in Vercel, set `APP_URL` to it (for example `https://hr.acme.com`) and redeploy *before* inviting people, because passkeys are tied to the domain.
 
@@ -43,7 +40,7 @@ Each production deploy updates the database structure automatically. Preview dep
 
 ## Install with Docker
 
-You need Docker with Compose, a domain name and an SMTP account for email.
+You need Docker with Compose, a domain name and an email account that can send mail.
 
 1. Copy the settings file and fill it in. Every value is explained inside.
 
@@ -69,7 +66,7 @@ You need Docker with Compose, a domain name and an SMTP account for email.
 
    Then set `CLIENT_IP_HEADER=x-real-ip` in `.env`.
 
-4. Open your address and enter the `SETUP_TOKEN` from `.env` to create the company and the first admin.
+4. Open your address and enter the `SETUP_TOKEN` from `.env` to create the company and the first admin. Then choose **Connect email** on Home.
 
 Passkeys only work over HTTPS (or on `localhost`) and are tied to the domain in `APP_URL`. If you change the domain, people sign in with an email link and add a new passkey.
 
@@ -92,9 +89,18 @@ docker compose start app
 
 Try this once on a spare machine, so you know your backups work before you need one.
 
+### Settings you may need later
+
+| Name | What it does |
+| --- | --- |
+| `SETUP_TOKEN` | Your setup code. If you change it, everyone signs in again and you connect email again |
+| `APP_URL` | The address people open. Needed for your own domain |
+| `AUTH_SECRET` | Optional. A separate key for sessions, at least 32 characters. If you already have one, keep it |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | Optional. Email set here is used instead of the one connected in the app |
+
 ### Locked out?
 
-While `SMTP_HOST` is empty, sign-in links are printed to the server log. On Vercel these are the project's runtime logs. Clear it, restart (or redeploy), ask for a link on the sign-in page, and read it with `docker compose logs app`. Anyone who can read the server log can use those links, so set SMTP up again afterwards.
+If email stopped working and you have no passkey, set `SMTP_HOST` to `log` and restart (on Vercel, redeploy). Ask for a link on the sign-in page, and read it with `docker compose logs app` or in your Vercel project's runtime logs. Anyone who can read the server log can use those links, so remove the setting again afterwards.
 
 ## Who can see and do what
 
@@ -127,7 +133,7 @@ You need Node.js 22 or newer. Docker isn't needed: `db:dev` runs a real Postgres
 
 ```sh
 npm install
-cp .env.example .env     # then fill in AUTH_SECRET and SETUP_TOKEN
+cp .env.example .env     # then fill in SETUP_TOKEN
 npm run db:dev           # leave running
 npm run dev              # in a second terminal
 ```

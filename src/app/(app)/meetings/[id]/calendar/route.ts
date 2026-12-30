@@ -28,7 +28,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     const at = (date: string) => `;TZID=${timezone}:${date.replaceAll("-", "")}T${meeting.time.replace(":", "")}00`;
     const url = `${appUrl.origin}/meetings/${meeting.id}`;
     const organiser = people.find((person) => person.id === meeting.organiserId);
-    const rule = repeatRule(meeting, workDays);
+    const rule = repeatRule(meeting, workDays, timezone);
     const lines = [
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Crescent OS//Meetings//EN", "BEGIN:VEVENT",
         `UID:${meeting.id}@${appUrl.hostname}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}`,

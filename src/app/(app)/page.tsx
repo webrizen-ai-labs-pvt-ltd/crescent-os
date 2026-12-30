@@ -1,6 +1,7 @@
 import { and, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { ClockCard } from "@/components/app/clock-card";
 import { lightAt } from "@/brand/light";
+import { ConnectMail } from "@/components/app/connect-mail";
 import { DataTable } from "@/components/app/data-table";
 import { LiveLight } from "@/components/app/live-light";
 import { TaskList } from "@/components/app/onboarding";
@@ -13,9 +14,10 @@ import { Button } from "@/components/base/buttons/button";
 import { db } from "@/db";
 import { employees, leaveRequests, passkey, timeEntries } from "@/db/schema";
 import { addDays, formatDate, formatDuration, formatTime, todayIn, weekStart } from "@/lib/dates";
+import { mailConfigured } from "@/lib/mail";
 import { meetingsOf } from "@/lib/meetings";
 import { tasksFor } from "@/lib/onboarding";
-import { canSeeTasks, canSeeWork, isHr, isManager } from "@/lib/permissions";
+import { canSeeTasks, canSeeWork, isAdmin, isHr, isManager } from "@/lib/permissions";
 import { activePeople, entriesBetween, workedSeconds, startedBetween } from "@/lib/queries";
 import { nextOn } from "@/lib/schedule";
 import { getCompany, requireViewer } from "@/lib/session";
@@ -30,7 +32,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     const { timezone, hoursPerDay } = company;
     const today = todayIn(timezone);
     const monday = weekStart(today);
-    const [week, away, keys, people, tasks, work, stuck, meetings] = await Promise.all([
+    const [week, away, keys, people, tasks, work, stuck, meetings, noMail] = await Promise.all([
         entriesBetween(viewer.id, monday, addDays(monday, 6), timezone),
         db.select({ person: employees, until: leaveRequests.endDate }).from(leaveRequests).innerJoin(employees, eq(employees.id, leaveRequests.employeeId))
             .where(and(eq(leaveRequests.status, "approved"), eq(employees.status, "active"), lte(leaveRequests.startDate, today), gte(leaveRequests.endDate, today))),
@@ -40,6 +42,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         weekOf([viewer.id], monday, true).then((list) => withGiver(list.filter(({ dueDate, status }) => dueDate <= addDays(monday, 6) && status !== "done"))),
         stuckFor(viewer).then((list) => list.filter(({ person }) => canSeeTasks(viewer, person.id, company))),
         meetingsOf(viewer.id).then((all) => all.filter(({ meeting }) => nextOn(meeting, today, company.workDays) === today)),
+        isAdmin(viewer) && mailConfigured().then((ready) => !ready),
     ]);
     const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index)).map((day) => ({ day, seconds: week.filter((entry) => entry.day === day).reduce((sum, entry) => sum + entry.worked, 0) }));
 
@@ -56,6 +59,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <>
             <PageHeader title={`Hello, ${viewer.firstName}`} description={formatDate(today, { weekday: "long", day: "numeric", month: "long" })} moon={false} />
             <ClockCard art={lightAt(Number(formatTime(new Date(), timezone).slice(0, 2)))} />
+            {noMail && (
+                <Section title="Connect your email" description="Do this before you invite anyone. People need it to join, and to sign in on a new device." action={<ConnectMail />}>{null}</Section>
+            )}
             {meetings.length > 0 && (
                 <Section title="Meetings today">
                     <ul className="divide-y divide-secondary">

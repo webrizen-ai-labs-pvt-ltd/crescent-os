@@ -1,7 +1,8 @@
+import { authSecret, lock, unlock } from "@/lib/secret";
 import { fallsOn, lastBefore, nextOn, repeatRule, repeatText, type Schedule } from "@/lib/schedule";
 import { describe, expect, it } from "vitest";
 import { csvRows } from "@/lib/csv";
-import { addDays, countWorkingDays, formatDuration, isDate, isTimezone, lastWorkday, todayIn, weekStart } from "@/lib/dates";
+import { momentOf, addDays, countWorkingDays, formatDuration, isDate, isTimezone, lastWorkday, todayIn, weekStart } from "@/lib/dates";
 import { detectType, downloadHeader, safeFileName } from "@/lib/files";
 import { canAssignTo, canChangeTask, canDoTask, canEditPerson, canPlanFor, canRemoveDocument, canSeeDocument, canSeePrivate, canSeeTasks, canSeeWork, canSignOff, isTaskFor, type Viewer } from "@/lib/permissions";
 import { databaseUrl, directDatabaseUrl } from "@/db/url";
@@ -114,7 +115,10 @@ describe("hosting settings", () => {
     it("explains what is missing", () => {
         expect(settingsProblems(vercel)).toEqual([expect.stringContaining("Storage tab")]);
         expect(settingsProblems({ ...vercel, DATABASE_URL: "postgres://u:p@h/db" })).toEqual([]);
-        expect(settingsProblems({})).toHaveLength(4);
+        expect(settingsProblems({})).toHaveLength(3);
+        expect(settingsProblems({ ...vercel, DATABASE_URL: "postgres://u:p#/w@h/db" })).toEqual([expect.stringContaining("isn't a valid address")]);
+        expect(settingsProblems({ ...vercel, DATABASE_URL: " postgres://u:p@h/db ", AUTH_SECRET: undefined })).toEqual([]);
+        expect(settingsProblems({ ...vercel, DATABASE_URL: "postgres://u:p@h/db", AUTH_SECRET: "short" })).toHaveLength(1);
     });
 });
 
@@ -193,7 +197,7 @@ describe("when meetings happen", () => {
     it("treats a fifth week as the last one, so no month is missed", () => {
         expect(run(plan("2027-01-29", "monthly"), 3)).toEqual(["2027-01-29", "2027-02-26", "2027-03-26"]);
         expect(repeatText(plan("2027-01-29", "monthly"))).toBe("The last Friday of each month");
-        expect(repeatRule(plan("2027-01-29", "monthly"), work)).toBe("FREQ=MONTHLY;BYDAY=-1FR");
+        expect(repeatRule({ ...plan("2027-01-29", "monthly"), time: "16:00" }, work, "UTC")).toBe("FREQ=MONTHLY;BYDAY=-1FR");
     });
     it("leaves out skipped dates and stops at the end", () => {
         const meeting = plan("2027-01-01", "weekly", { skipped: ["2027-01-08"], endDate: "2027-01-15" });
@@ -202,5 +206,40 @@ describe("when meetings happen", () => {
         expect(lastBefore(meeting, "2027-01-15", work)).toBe("2027-01-01");
         expect(lastBefore(meeting, "2027-01-01", work)).toBeNull();
         expect(fallsOn(meeting, "2027-01-22", work)).toBe(false);
+    });
+});
+
+describe("keys", () => {
+    const one = { SETUP_TOKEN: "a setup code that is long" }, two = { SETUP_TOKEN: "another setup code, also long" };
+    it("comes from the setup code, unless an older installation has its own", () => {
+        expect(authSecret(one)).toHaveLength(64);
+        expect(authSecret(one)).toBe(authSecret({ ...one }));
+        expect(authSecret(one)).not.toBe(authSecret(two));
+        expect(authSecret(one)).not.toContain(one.SETUP_TOKEN);
+        expect(authSecret({ ...one, AUTH_SECRET: "x".repeat(32) })).toBe("x".repeat(32));
+    });
+    it("locks passwords, and notices a wrong key or a changed value", () => {
+        const locked = lock("pässword 123", one);
+        expect(locked).not.toContain("123");
+        expect(lock("pässword 123", one)).not.toBe(locked);
+        expect(unlock(locked, one)).toBe("pässword 123");
+        expect(unlock(locked, two)).toBeNull();
+        expect(unlock(`${locked.slice(0, -4)}AAAA`, one)).toBeNull();
+        expect(unlock("", one)).toBeNull();
+    });
+});
+
+describe("when the clocks change", () => {
+    it("finds the right moment before, after and on the day", () => {
+        const at = (date: string, time: string, zone: string) => momentOf(date, time, zone).toISOString().slice(0, 16);
+        expect(at("2027-03-27", "16:00", "Europe/London")).toBe("2027-03-27T16:00");
+        expect(at("2027-03-28", "16:00", "Europe/London")).toBe("2027-03-28T15:00");
+        expect(at("2027-10-31", "00:30", "Europe/London")).toBe("2027-10-30T23:30");
+        expect(at("2027-10-31", "03:00", "Europe/London")).toBe("2027-10-31T03:00");
+        expect(at("2027-03-14", "03:30", "America/New_York")).toBe("2027-03-14T07:30");
+        expect(at("2027-01-01", "00:00", "Asia/Kolkata")).toBe("2026-12-31T18:30");
+        expect(at("2027-04-04", "09:00", "Australia/Lord_Howe")).toBe("2027-04-03T22:30");
+        // 02:30 doesn't exist on this day in New York, and any moment around it will do.
+        expect(Math.abs(Date.parse(`${at("2027-03-14", "02:30", "America/New_York")}Z`) - Date.parse("2027-03-14T07:00Z"))).toBeLessThanOrEqual(3_600_000);
     });
 });

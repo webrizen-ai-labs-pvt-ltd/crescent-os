@@ -35,7 +35,7 @@ export function QuickSearch({ places, small }: { places: Place[]; small?: boolea
     const row = "flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-primary outline-hidden data-focused:bg-secondary_hover";
     return (
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-            <Button aria-label="Search people and pages" className={cx("flex cursor-pointer items-center rounded-full well text-sm text-tertiary outline-focus-ring transition hover:text-primary focus-visible:outline-2", small ? "size-11 justify-center" : "h-11 w-full gap-2.5 px-4")}>
+            <Button aria-label="Search people and pages" className={cx("flex shrink-0 cursor-pointer items-center rounded-full well text-sm text-tertiary outline-focus-ring transition hover:text-primary focus-visible:outline-2", small ? "size-11 justify-center" : "h-11 w-full gap-2.5 px-4")}>
                 <SearchLg className="size-4.5 shrink-0" aria-hidden="true" />
                 {!small && <><span className="flex-1 text-left">Search</span><kbd className="font-sans text-xs max-lg:hidden">Ctrl K</kbd></>}
             </Button>

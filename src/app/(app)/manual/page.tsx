@@ -25,7 +25,7 @@ const chapters = (viewer: Viewer, company: Company): { title: string; topics: To
                     "In Settings, open Leave types and set how many days people get each year.",
                     "Add your public holidays. They're never taken from anyone's leave.",
                     "Add departments if you use them.",
-                    ...(isAdmin(viewer) ? ["Open Email and send yourself a test. Invites and sign-in links need email to work."] : []),
+                    ...(isAdmin(viewer) ? ["Open Email and choose Connect email. It sends you a test before it saves. Invites and sign-in links need it."] : []),
                 ],
                 open: { href: "/settings", label: "Open settings" },
             },

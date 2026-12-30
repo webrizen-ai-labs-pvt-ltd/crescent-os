@@ -1,4 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
+import { createServer } from "node:net";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Real actions against a real database. Only the browser session and Next.js request helpers are replaced.
@@ -31,12 +32,15 @@ import { addNote, removeNote, saveMeeting, skipMeeting, stopMeeting } from "@/ac
 import { GET as calendar } from "@/app/(app)/meetings/[id]/calendar/route";
 import { meetingFor } from "@/lib/meetings";
 import { requireViewer } from "@/lib/session";
+import { removeMail, saveMail } from "@/actions/settings";
+import { findMail } from "@/lib/mail";
 import { markAsLeft, updateDetails, updatePerson } from "@/actions/people";
 import { carryOver, moveTask, removeTask as removeWork, saveResponsibilities, saveTask } from "@/actions/work";
 import { db } from "@/db";
 import { runMigrations } from "@/db/migrate";
-import { auditLog, company, documentFiles, documents, employees, holidays, leaveRequests, leaveTypes, meetingNotes, meetings, onboardingSteps, onboardingTasks, tasks, timeEntries, user } from "@/db/schema";
+import { auditLog, company, documentFiles, documents, employees, holidays, leaveRequests, leaveTypes, mailSettings, meetingNotes, meetings, onboardingSteps, onboardingTasks, tasks, timeEntries, user } from "@/db/schema";
 import { addDays, todayIn, weekStart } from "@/lib/dates";
+import { lock } from "@/lib/secret";
 import { allow } from "@/lib/throttle";
 
 const form = (fields: Record<string, string>) => Object.entries(fields).reduce((data, [k, v]) => (data.append(k, v), data), new FormData());
@@ -50,7 +54,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await db.execute(sql`truncate company, employees, departments, leave_types, holidays, documents, onboarding_steps, "user", audit_log, rate_limit cascade`);
+    await db.execute(sql`truncate company, mail_settings, employees, departments, leave_types, holidays, documents, onboarding_steps, "user", audit_log, rate_limit cascade`);
     await db.insert(company).values({ name: "Test", timezone: "Asia/Kolkata" });
     const add = async (first: string, role: "admin" | "hr" | "employee", managerId?: string) => {
         await db.insert(user).values({ id: first, name: first, email: `${first}@x.test` });
@@ -539,5 +543,152 @@ describe("meetings", () => {
         await markAsLeft({}, form({ id: boss, endDate: today }));
         expect((await only()).organiserId).toBe(hr);
         expect(await inIt()).toEqual(["hr", "staff"]);
+    });
+});
+
+describe("email inside the app", () => {
+    // Just enough of a mail server to say yes, no, or nothing at all.
+    const server = async (run: (port: string, inbox: string[]) => Promise<void>, refuse?: "login" | "sender") => {
+        const inbox: string[] = [];
+        const smtp = createServer((socket) => {
+            let data = false;
+            socket.on("error", () => {});
+            socket.write("220 test\r\n");
+            socket.on("data", (bytes) => {
+                const text = bytes.toString();
+                if (data) { inbox.push(text); if (text.includes("\r\n.\r\n")) { data = false; socket.write("250 ok\r\n"); } return; }
+                if (/^EHLO/.test(text)) socket.write("250-test\r\n250 AUTH PLAIN LOGIN\r\n");
+                else if (/^AUTH/.test(text)) socket.write(refuse === "login" ? "535 no\r\n" : "235 ok\r\n");
+                else if (/^MAIL FROM/.test(text)) socket.write(refuse === "sender" ? "553 not yours\r\n" : "250 ok\r\n");
+                else if (/^DATA/.test(text)) { data = true; socket.write("354 go\r\n"); }
+                else if (/^STARTTLS/.test(text)) socket.write("502 no\r\n");
+                else if (/^QUIT/.test(text)) socket.end("221 bye\r\n");
+                else socket.write("250 ok\r\n");
+            });
+        });
+        // The form only allows real mail ports, so the test server has to use one of them.
+        await new Promise<void>((done, fail) => smtp.once("error", fail).listen(2525, "127.0.0.1", done));
+        try {
+            await run("2525", inbox);
+        } finally {
+            await new Promise((done) => smtp.close(done));
+        }
+    };
+    const fields = { provider: "other", host: "127.0.0.1", port: "2525", username: "", password: "", sender: "hr@x.test" };
+    const no = { error: expect.any(String) };
+
+    it("sends a test, then saves", async () => {
+        await server(async (_, inbox) => {
+            as(admin);
+            expect(await saveMail({}, form(fields))).toEqual({ ok: expect.stringContaining("connected") });
+            expect(inbox.join("")).toContain("admin@x.test");
+            expect((await findMail()).source).toBe("app");
+            expect(await removeMail()).toEqual({ ok: "Email disconnected" });
+            expect((await findMail()).source).toBe("none");
+        });
+    });
+    it("saves nothing when the test fails", async () => {
+        as(admin);
+        expect(await saveMail({}, form(fields))).toEqual({ error: expect.stringContaining("didn't answer") });
+        await server(async () => { expect(await saveMail({}, form(fields))).toEqual({ error: expect.stringContaining("send from this address") }); }, "sender");
+        expect(await db.select().from(mailSettings)).toEqual([]);
+    });
+    it("never sends a password over an open connection", async () => {
+        await server(async (_, inbox) => {
+            as(admin);
+            expect(await saveMail({}, form({ ...fields, username: "me", password: "secret" }))).toEqual({ error: expect.stringContaining("secure connection") });
+            expect(inbox).toEqual([]);
+        });
+    });
+    it("checks what was typed, and only listens to admins", async () => {
+        as(admin);
+        for (const wrong of <Record<string, string>[]>[{ host: "" }, { host: "a b" }, { host: "http://x" }, { port: "22" }, { username: "me" }, { sender: "nope" }, { sender: "a@x.test\r\nBcc: b@x.test" }, { provider: "google" }, { provider: "resend" }]) expect(await saveMail({}, form({ ...fields, ...wrong }))).toEqual(no);
+        as(hr);
+        await expect(saveMail({}, form(fields)).then((result) => result.ok)).resolves.toBeUndefined();
+    });
+    it("keeps the password unreadable, also for someone with a copy of the database", async () => {
+        await db.insert(mailSettings).values({ host: "h", port: 465, username: "me", password: lock("hunter22"), sender: "hr@x.test" });
+        expect(JSON.stringify(await db.select().from(mailSettings))).not.toContain("hunter22");
+        expect(await findMail()).toMatchObject({ source: "app", server: { password: "hunter22" } });
+        await db.update(mailSettings).set({ password: lock("hunter22", { SETUP_TOKEN: "the code before it changed" }) });
+        expect(await findMail()).toEqual({ source: "locked", server: null });
+    });
+});
+
+describe("many people at once", () => {
+    const today = todayIn("Asia/Kolkata");
+    const work = (extra: Record<string, string> = {}) => saveTask({}, form({ employeeId: staff, title: "Demo", deliverable: "It runs", dueDate: today, project: "", link: "", ...extra }));
+    const review = async () => {
+        as(boss);
+        const saved = await saveMeeting({}, form({ title: "Review", audience: "team", repeats: "weekly", startDate: today, time: "16:00", minutes: "45", showWork: "on", link: "" }));
+        expect(saved.ok).toBeTruthy();
+        return (await db.select().from(meetings))[0].id;
+    };
+    const times = <T>(count: number, run: (index: number) => Promise<T>) => Promise.all(Array.from({ length: count }, (_, index) => run(index)));
+
+    it("saves every action point when more people write than there are database connections", async () => {
+        const id = await review();
+        const results = await times(40, (index) => work({ title: `Point ${index}`, meetingId: id, meetingDate: today }));
+        expect(results.filter(({ ok }) => ok)).toHaveLength(40);
+        expect(await db.$count(tasks, eq(tasks.meetingId, id))).toBe(40);
+    });
+    it("keeps one spelling of a new project", async () => {
+        as(boss);
+        await times(12, (index) => work({ project: index % 2 ? "Website" : "website" }));
+        expect(new Set((await db.select().from(tasks)).map(({ project }) => project)).size).toBe(1);
+    });
+    it("loses no called-off date, note or change", async () => {
+        const id = await review();
+        const weeks = Array.from({ length: 12 }, (_, index) => addDays(today, 7 * (index + 1)));
+        const results = await Promise.all([
+            ...weeks.map((date) => skipMeeting({}, form({ id, date }))),
+            ...weeks.map((date) => addNote({}, form({ id, date, kind: "topic", text: `For ${date}` }))),
+            times(6, (index) => saveMeeting({}, form({ id, title: `Review ${index}`, audience: "people", repeats: "weekly", startDate: today, time: "16:00", minutes: "45", link: "", peopleIds: staff }))),
+        ]);
+        expect(results.flat().filter(({ error }) => error)).toEqual([]);
+        expect((await db.select().from(meetings))[0].skipped.toSorted()).toEqual(weeks);
+        expect(await db.$count(meetingNotes)).toBe(12);
+    });
+    it("moves a task once, whatever people press together", async () => {
+        as(boss);
+        await work();
+        const [{ id }] = await db.select().from(tasks);
+        await Promise.all([...["doing", "done", "todo", "doing", "done"].map((status) => moveTask({}, form({ id, status }))), removeWork({}, form({ id })), moveTask({}, form({ id, status: "done" }))]);
+        expect(await db.select().from(tasks)).toEqual([]);
+    });
+});
+
+describe("very long and unusual text", () => {
+    const today = todayIn("Asia/Kolkata");
+    const odd = "👩‍👩‍👧‍👦 مرحبا 你好 <script>alert(1)</script> '); drop table tasks; -- \\ ; , \u202e\u0000";
+    it("is kept exactly, or refused, but never cut off or half saved", async () => {
+        as(boss);
+        const give = (title: string, deliverable = "x") => saveTask({}, form({ employeeId: staff, title, deliverable, dueDate: today, project: "", link: "" }));
+        expect(await give(odd)).toEqual({ ok: expect.any(String) });
+        expect((await db.select().from(tasks))[0].title).toBe(odd.replace("\u0000", ""));
+        expect(await give("x".repeat(160), "y".repeat(500))).toEqual({ ok: expect.any(String) });
+        expect(await give("x".repeat(161))).toEqual({ error: expect.stringContaining("160") });
+        expect(await give("x", "y".repeat(1_000_000))).toEqual({ error: expect.stringContaining("500") });
+        expect(await db.$count(tasks)).toBe(2);
+    });
+    it("makes a calendar file that other apps can read", async () => {
+        as(boss);
+        await saveMeeting({}, form({ title: `Review\r\nATTENDEE:evil@x.test ${"é".repeat(40)}`, audience: "team", repeats: "weekly", startDate: today, time: "16:00", minutes: "45", link: "https://x.test/a;b,c" }));
+        const [{ id }] = await db.select().from(meetings);
+        const text = await (await calendar(new Request("http://x"), { params: Promise.resolve({ id }) })).text();
+        const lines = text.split("\r\n");
+        expect(lines.every((line) => Buffer.byteLength(line) <= 75)).toBe(true);
+        expect(lines.some((line) => line.startsWith("ATTENDEE"))).toBe(false);
+        expect(text.replaceAll("\r\n ", "")).toContain(`SUMMARY:Review\\nATTENDEE:evil@x.test ${"é".repeat(40)}`);
+    });
+});
+
+describe("stopped meetings in calendar apps", () => {
+    // 16:00 in Los Angeles is already tomorrow in UTC, and 09:00 in Auckland is still yesterday.
+    it.each([["America/Los_Angeles", "16:00", "20270116T000000Z"], ["Pacific/Auckland", "09:00", "20270114T200000Z"], ["Europe/London", "16:00", "20270115T160000Z"]])("end after the last one in %s", async (timezone, time, until) => {
+        await db.update(company).set({ timezone });
+        const [{ id }] = await db.insert(meetings).values({ title: "Review", organiserId: boss, audience: "team", startDate: "2027-01-01", time, minutes: 30, repeats: "weekly", endDate: "2027-01-15" }).returning();
+        as(boss);
+        expect(await (await calendar(new Request("http://x"), { params: Promise.resolve({ id }) })).text()).toContain(`UNTIL=${until}`);
     });
 });

@@ -57,6 +57,14 @@ export const formatRange = (start: string, end: string) => (start === end ? form
 export const formatTime = (at: Date, timezone: string) =>
     format("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(at);
 
+/** The moment a clock in this time zone shows this date and time. */
+export function momentOf(date: string, time: string, timezone: string) {
+    const wanted = Date.parse(`${date}T${time}:00Z`);
+    const shown = (ms: number) => Date.parse(`${todayIn(timezone, new Date(ms))}T${formatTime(new Date(ms), timezone)}:00Z`);
+    const close = wanted - (shown(wanted) - wanted);
+    return new Date(close - (shown(close) - wanted)); // again, in case the clocks change in between
+}
+
 export const formatStamp = (at: Date, timezone: string) =>
     format("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(at);
 

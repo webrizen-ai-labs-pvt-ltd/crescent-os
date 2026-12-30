@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { asc } from "drizzle-orm";
-import { addDepartment, addHoliday, removeDepartment, removeHoliday, saveCompany, saveLeaveType, sendTestEmail, toggleLeaveType } from "@/actions/settings";
+import { addDepartment, addHoliday, removeDepartment, removeHoliday, removeMail, saveCompany, saveLeaveType, sendTestEmail, toggleLeaveType } from "@/actions/settings";
 import { ActionButton, ActionForm, FormModal, SubmitButton } from "@/components/app/action-form";
 import { ChatModal } from "@/components/app/chat-form";
+import { ConnectMail } from "@/components/app/connect-mail";
 import { LiveLight } from "@/components/app/live-light";
 import { Facts, PageHeader, Section } from "@/components/app/page";
 import { Button } from "@/components/base/buttons/button";
@@ -10,7 +11,7 @@ import { Input } from "@/components/base/input/input";
 import { db } from "@/db";
 import { holidays, leaveTypes } from "@/db/schema";
 import { formatDate } from "@/lib/dates";
-import { mailConfigured } from "@/lib/mail";
+import { findMail } from "@/lib/mail";
 import { isAdmin, isHr } from "@/lib/permissions";
 import { assignersLabel, companyAnswers, companyQuestions } from "@/lib/questions";
 import { allDepartments } from "@/lib/queries";
@@ -30,6 +31,13 @@ const TypeFields = ({ type }: { type?: typeof leaveTypes.$inferSelect }) => (
     </>
 );
 
+const mailText = {
+    server: "Set in your server settings. Change it there.",
+    app: "Connected. Invites, sign-in links and notices go out from here.",
+    locked: "Your setup code changed, so the saved password can't be read any more. Connect email again.",
+    none: "Not connected yet. People need email to get their invite and to sign in on a new device.",
+} as const;
+
 const topicLabel = { company: "Company", leave: "Leave types", holidays: "Holidays", departments: "Departments", email: "Email" } as const;
 const topics = ["company", "leave", "holidays", "departments", "email"] as const;
 
@@ -37,8 +45,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     const viewer = await requireViewer(isHr);
     const { section } = await searchParams;
     const topic = topics.find((name) => name === section) ?? (isAdmin(viewer) ? "company" : "leave");
-    const [company, groups, types, days] = await Promise.all([
-        getCompany(), allDepartments(), db.select().from(leaveTypes).orderBy(asc(leaveTypes.archived), asc(leaveTypes.name)), db.select().from(holidays).orderBy(asc(holidays.date)),
+    const [mail, company, groups, types, days] = await Promise.all([
+        findMail(), getCompany(), allDepartments(), db.select().from(leaveTypes).orderBy(asc(leaveTypes.archived), asc(leaveTypes.name)), db.select().from(holidays).orderBy(asc(holidays.date)),
     ]);
     return (
         <>
@@ -101,8 +109,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     </ul>
                 </Section>}
                 {topic === "email" && isAdmin(viewer) && (
-                    <Section title="Email" description={mailConfigured() ? "Connected through your SMTP settings." : "Not set up. Invites and sign-in links are printed in the server log."}>
-                        <ActionButton action={sendTestEmail} color="secondary" className="items-start">Send a test email</ActionButton>
+                    <Section title="Email" description={mailText[mail.source]} action={mail.source !== "server" && <ConnectMail again={mail.source === "app"} />}>
+                        {mail.server && (
+                            <>
+                                <Facts items={[["Mail server", `${mail.server.host}, port ${mail.server.port}`], ["Sent from", typeof mail.server.from === "string" ? mail.server.from : mail.server.from.address]]} />
+                                <div className="mt-6 flex flex-wrap gap-2">
+                                    <ActionButton action={sendTestEmail} color="secondary">Send a test email</ActionButton>
+                                    {mail.source === "app" && <FormModal trigger="Disconnect" color="secondary-destructive" danger title="Disconnect email?" description="Nobody can get an invite or a sign-in link until you connect it again. People with a passkey can still sign in." action={removeMail} submit="Disconnect" />}
+                                </div>
+                            </>
+                        )}
                     </Section>
                 )}
             </div>
