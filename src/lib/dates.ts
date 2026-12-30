@@ -31,6 +31,12 @@ export const weekday = (date: string) => new Date(parse(date)).getUTCDay();
 /** Monday of the week containing `date`. */
 export const weekStart = (date: string) => addDays(date, -((weekday(date) + 6) % 7));
 
+/** The last working day of a week, where weekly work is usually due. */
+export const lastWorkday = (monday: string, workDays: number[]) => {
+    const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
+    return days.findLast((day) => workDays.includes(weekday(day))) ?? days[6];
+};
+
 export const todayIn = (timezone: string, now = new Date()) => format("en-CA", { timeZone: timezone }).format(now);
 
 export function countWorkingDays(start: string, end: string, workDays: number[], holidays: Iterable<string>) {

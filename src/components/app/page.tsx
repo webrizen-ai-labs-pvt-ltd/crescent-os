@@ -45,6 +45,13 @@ export const Facts = ({ items }: { items: [string, ReactNode][] }) => (
     </dl>
 );
 
+/** Responsibilities are written one per line. */
+export const Duties = ({ text }: { text: string }) => (
+    <ul className="flex flex-wrap gap-2">
+        {text.split("\n").map((line) => line.trim()).filter(Boolean).map((line, index) => <li key={index} className="rounded-2xl well px-4 py-2 text-sm font-medium break-words text-primary">{line}</li>)}
+    </ul>
+);
+
 type Named = Pick<Employee, "firstName" | "lastName">;
 
 export const Person = ({ person, detail }: { person: Named; detail?: ReactNode }) => (

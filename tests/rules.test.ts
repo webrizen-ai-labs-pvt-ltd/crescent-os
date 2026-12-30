@@ -1,8 +1,9 @@
+import { fallsOn, lastBefore, nextOn, repeatRule, repeatText, type Schedule } from "@/lib/schedule";
 import { describe, expect, it } from "vitest";
 import { csvRows } from "@/lib/csv";
-import { addDays, countWorkingDays, formatDuration, isDate, isTimezone, todayIn, weekStart } from "@/lib/dates";
+import { addDays, countWorkingDays, formatDuration, isDate, isTimezone, lastWorkday, todayIn, weekStart } from "@/lib/dates";
 import { detectType, downloadHeader, safeFileName } from "@/lib/files";
-import { canDoTask, canEditPerson, canRemoveDocument, canSeeDocument, canSeePrivate, canSeeWork, canSignOff, isTaskFor, type Viewer } from "@/lib/permissions";
+import { canAssignTo, canChangeTask, canDoTask, canEditPerson, canPlanFor, canRemoveDocument, canSeeDocument, canSeePrivate, canSeeTasks, canSeeWork, canSignOff, isTaskFor, type Viewer } from "@/lib/permissions";
 import { databaseUrl, directDatabaseUrl } from "@/db/url";
 import { findAppUrl, findIpHeader, settingsProblems } from "@/lib/env";
 
@@ -144,4 +145,62 @@ describe("downloaded file names", () => {
         expect(safeFileName(`${"x".repeat(3000)}.exe`, "application/pdf")).toMatch(/^x+\.pdf$/);
     });
     it("can't hide their ending with reversed text", () => expect(safeFileName("\u202efdp.exe", "application/pdf")).toBe("fdp.exe.pdf"));
+});
+
+describe("who can give work", () => {
+    const viewer = (id: string, role: Viewer["role"], reports: string[] = [], canAssign = false) => ({ id, role, canAssign, reports: new Set(reports) }) as unknown as Viewer;
+    const people = { admin: viewer("a", "admin"), hr: viewer("h", "hr"), boss: viewer("m", "employee", ["e"]), lead: viewer("l", "employee", [], true), peer: viewer("p", "employee") };
+    const who = (check: (v: Viewer) => boolean) => Object.entries(people).filter(([, v]) => check(v)).map(([name]) => name);
+    const rules = { hr: { taskAssigners: "hr" }, managers: { taskAssigners: "managers" }, everyone: { taskAssigners: "everyone" } } as const;
+
+    it("follows the company setting, and always allows HR and people with extra rights", () => {
+        expect(who((v) => canAssignTo(v, "e", rules.hr))).toEqual(["admin", "hr", "lead"]);
+        expect(who((v) => canAssignTo(v, "e", rules.managers))).toEqual(["admin", "hr", "boss", "lead"]);
+        expect(who((v) => canAssignTo(v, "e", rules.everyone))).toEqual(["admin", "hr", "boss", "lead", "peer"]);
+        expect(canAssignTo(people.peer, "p", rules.hr)).toBe(true);
+    });
+    it("shows work to whoever can plan it, and always to managers", () => {
+        expect(who((v) => canSeeTasks(v, "e", rules.hr))).toEqual(["admin", "hr", "boss", "lead"]);
+        expect(who((v) => canSeeTasks(v, "e", rules.managers))).toEqual(["admin", "hr", "boss", "lead"]);
+    });
+    it("doesn't let people rewrite work they were given, or colleagues touch each other's", () => {
+        const given = { employeeId: "e", createdBy: "m" }, peers = { employeeId: "e", createdBy: "p" };
+        expect(canChangeTask(viewer("e", "employee"), given, rules.everyone)).toBe(false);
+        expect(canChangeTask(viewer("e", "employee"), { employeeId: "e", createdBy: "e" }, rules.hr)).toBe(true);
+        expect(who((v) => canChangeTask(v, given, rules.everyone))).toEqual(["admin", "hr", "boss", "lead"]);
+        expect(canChangeTask(people.peer, peers, rules.everyone)).toBe(true);
+        expect(canChangeTask(people.peer, peers, rules.managers)).toBe(false);
+        expect(canPlanFor(people.hr, "h", rules.managers)).toBe(false);
+    });
+    it("finds the last working day of a week", () => {
+        expect(lastWorkday("2026-12-28", [1, 2, 3, 4, 5])).toBe("2027-01-01");
+        expect(lastWorkday("2026-12-28", [0, 1, 2, 3, 4])).toBe("2027-01-03");
+    });
+});
+
+describe("when meetings happen", () => {
+    const work = [1, 2, 3, 4, 5];
+    const plan = (startDate: string, repeats: Schedule["repeats"], extra: Partial<Schedule> = {}): Schedule => ({ startDate, repeats, endDate: null, skipped: [], ...extra });
+    const run = (meeting: Schedule, count: number) => { const out: string[] = []; for (let at: string | null = nextOn(meeting, "2020-01-01", work); at && out.length < count; at = nextOn(meeting, addDays(at, 1), work)) out.push(at); return out; };
+
+    it("repeats on the same day", () => {
+        expect(run(plan("2027-01-01", "weekly"), 3)).toEqual(["2027-01-01", "2027-01-08", "2027-01-15"]);
+        expect(run(plan("2027-01-01", "fortnightly"), 3)).toEqual(["2027-01-01", "2027-01-15", "2027-01-29"]);
+        expect(run(plan("2027-01-01", "daily"), 3)).toEqual(["2027-01-01", "2027-01-04", "2027-01-05"]);
+        expect(run(plan("2027-01-01", "once"), 3)).toEqual(["2027-01-01"]);
+        expect(run(plan("2027-01-12", "monthly"), 3)).toEqual(["2027-01-12", "2027-02-09", "2027-03-09"]);
+    });
+    it("treats a fifth week as the last one, so no month is missed", () => {
+        expect(run(plan("2027-01-29", "monthly"), 3)).toEqual(["2027-01-29", "2027-02-26", "2027-03-26"]);
+        expect(repeatText(plan("2027-01-29", "monthly"))).toBe("The last Friday of each month");
+        expect(repeatRule(plan("2027-01-29", "monthly"), work)).toBe("FREQ=MONTHLY;BYDAY=-1FR");
+    });
+    it("leaves out skipped dates and stops at the end", () => {
+        const meeting = plan("2027-01-01", "weekly", { skipped: ["2027-01-08"], endDate: "2027-01-15" });
+        expect(run(meeting, 5)).toEqual(["2027-01-01", "2027-01-15"]);
+        expect(lastBefore(meeting, "2027-06-01", work)).toBe("2027-01-15");
+        expect(lastBefore(meeting, "2027-01-15", work)).toBe("2027-01-01");
+        expect(lastBefore(meeting, "2027-01-01", work)).toBeNull();
+        expect(fallsOn(meeting, "2027-01-22", work)).toBe(false);
+    });
 });

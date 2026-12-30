@@ -1,4 +1,4 @@
-import type { Document, Employee, OnboardingTask } from "@/db/schema";
+import type { Company, Document, Employee, Meeting, MeetingNote, OnboardingTask, Task } from "@/db/schema";
 
 /**
  * Every access rule lives here. Pages and actions call these; they never compare roles themselves.
@@ -52,3 +52,48 @@ export const isTaskFor = (viewer: Viewer, task: TaskAccess, person: Starter) => 
     if (task.owner === "manager" && person.managerId) return viewer.id === person.managerId;
     return canEditPerson(viewer, person);
 };
+
+type WorkRules = Pick<Company, "taskAssigners">;
+
+/** Plans someone's work: gives, changes and removes tasks, and writes down what they're responsible for. */
+export const canPlanFor = (viewer: Viewer, id: string, rules: WorkRules) =>
+    viewer.id !== id && (isHr(viewer) || viewer.canAssign || (rules.taskAssigners !== "hr" && viewer.reports.has(id)));
+
+/** Everyone can add their own tasks. */
+export const canAssignTo = (viewer: Viewer, id: string, rules: WorkRules) => viewer.id === id || rules.taskAssigners === "everyone" || canPlanFor(viewer, id, rules);
+
+/** Whoever can give someone work can see their work, or they couldn't tell whether there is room for more. Managers always see their team's. */
+export const canSeeTasks = (viewer: Viewer, id: string, rules: WorkRules) => canSeeWork(viewer, id) || canAssignTo(viewer, id, rules);
+
+/** Whether there is anyone else's work to look at. */
+export const hasTeamWork = (viewer: Viewer, rules: WorkRules) => isManager(viewer) || viewer.canAssign || rules.taskAssigners === "everyone";
+
+type TaskOwner = Pick<Task, "employeeId" | "createdBy">;
+
+/** Change what was agreed. People can't quietly rewrite work that someone else gave them. */
+export const canChangeTask = (viewer: Viewer, task: TaskOwner, rules: WorkRules) => {
+    if (task.employeeId === viewer.id) return isAdmin(viewer) || task.createdBy === viewer.id;
+    return canPlanFor(viewer, task.employeeId, rules) || (task.createdBy === viewer.id && canAssignTo(viewer, task.employeeId, rules));
+};
+
+/** Say how it's going. */
+export const canMoveTask = (viewer: Viewer, task: TaskOwner, rules: WorkRules) => task.employeeId === viewer.id || canChangeTask(viewer, task, rules);
+
+/** Whoever can give someone work can also ask them to a meeting. */
+export const canInvite = canAssignTo;
+
+/** Whole departments and the whole company are for people who can give work to anyone. */
+export const canInviteAll = (viewer: Viewer, rules: WorkRules) => isHr(viewer) || viewer.canAssign || rules.taskAssigners === "everyone";
+
+export const canStartMeeting = (viewer: Viewer, rules: WorkRules) => canInviteAll(viewer, rules) || (rules.taskAssigners !== "hr" && viewer.reports.size > 0);
+
+export const canUseAudience = (viewer: Viewer, audience: Meeting["audience"], rules: WorkRules) =>
+    canInviteAll(viewer, rules) ? audience !== "team" || viewer.reports.size > 0 : canStartMeeting(viewer, rules) && (audience === "team" || audience === "people");
+
+/**
+ * Change, skip or stop a meeting, and clean up its notes. Only for someone who is in the meeting:
+ * being in it is what lets anyone, HR and admins included, open it at all.
+ */
+export const canRunMeeting = (viewer: Viewer, meeting: Pick<Meeting, "organiserId">) => meeting.organiserId === viewer.id || isHr(viewer);
+
+export const canRemoveNote = (viewer: Viewer, note: Pick<MeetingNote, "employeeId">, meeting: Pick<Meeting, "organiserId">) => note.employeeId === viewer.id || canRunMeeting(viewer, meeting);

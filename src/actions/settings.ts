@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
-import { company, departments, holidays, leaveTypes } from "@/db/schema";
+import { company, departments, holidays, leaveTypes, taskAssignersEnum } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { formatDate, isDate, isTimezone } from "@/lib/dates";
 import { type FormState, handle, pgCode, read, required, UserError } from "@/lib/form";
@@ -32,8 +32,9 @@ export async function saveCompany(_: FormState, form: FormData): Promise<FormSta
         }), form);
         const workDays = z.array(z.coerce.number().int().min(0).max(6)).min(1, "Choose at least one working day.").parse(form.getAll("workDays"));
         const paidBreaks = form.get("paidBreaks") === "on";
-        await tx.update(company).set({ ...input, paidBreaks, workDays: [...new Set(workDays)].sort() });
-        await audit(tx, viewer, "Updated company settings", { ...input, workDays, paidBreaks });
+        const taskAssigners = z.enum(taskAssignersEnum.enumValues, "Choose who can give work.").parse(form.get("taskAssigners"));
+        await tx.update(company).set({ ...input, paidBreaks, taskAssigners, workDays: [...new Set(workDays)].sort() });
+        await audit(tx, viewer, "Updated company settings", { ...input, workDays, paidBreaks, taskAssigners });
         return "Company settings saved";
     });
 }

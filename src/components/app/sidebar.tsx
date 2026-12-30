@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { BookOpen01, Calendar, CheckDone01, Clock, File06, Folder, HomeLine, LayoutLeft, LogOut01, Settings01, UserPlus01, Users01 } from "@untitledui/icons";
+import { BookOpen01, Briefcase01, Calendar, CheckDone01, Clock, File06, Folder, HomeLine, MessageChatCircle, LayoutLeft, LogOut01, Settings01, UserPlus01, Users01 } from "@untitledui/icons";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Button as AriaButton, Link } from "react-aria-components";
 import { signOut } from "@/actions/access";
@@ -20,14 +20,16 @@ type Item = Place & { badge?: number; param?: string; children?: Child[] };
 const round = "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-secondary outline-focus-ring transition hover:bg-secondary_hover focus-visible:outline-2";
 
 /** The frame of the app: a floating glass menu that folds down to icons, and the page beside it. */
-export function Shell({ companyName, person, waiting, steps, manager, hr, admin, startSmall, day, children }: {
-    companyName: string; person: { firstName: string; lastName: string; email: string }; waiting: number; steps: number; manager: boolean; hr: boolean; admin: boolean; startSmall: boolean; day: Workday; children: ReactNode;
+export function Shell({ companyName, person, waiting, steps, work, teamWork, manager, hr, admin, startSmall, day, children }: {
+    companyName: string; person: { firstName: string; lastName: string; email: string }; waiting: number; steps: number; work: number; teamWork: boolean; manager: boolean; hr: boolean; admin: boolean; startSmall: boolean; day: Workday; children: ReactNode;
 }) {
     const path = usePathname();
     const params = useSearchParams();
     const [small, setSmall] = useState(startSmall);
     const items: Item[] = [
         { label: "Home", href: "/", icon: HomeLine },
+        { label: "Work", href: "/work", icon: Briefcase01, badge: work, param: "view", children: [{ label: "Yours", param: "me" }, ...(teamWork ? [{ label: "Team", param: "team" }] : []), { label: "Projects", param: "projects" }] },
+        { label: "Meetings", href: "/meetings", icon: MessageChatCircle },
         { label: "People", href: "/people", icon: Users01 },
         { label: "Attendance", href: "/attendance", icon: Clock },
         { label: "Leave", href: "/leave", icon: Calendar, badge: waiting },

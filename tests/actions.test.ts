@@ -27,10 +27,16 @@ import { addDocument, removeDocument } from "@/actions/documents";
 import { addTask, finishTask, reopenTask, saveStep, startOnboarding } from "@/actions/onboarding";
 import { GET as exportTime } from "@/app/(app)/attendance/export/route";
 import { GET as download } from "@/app/(app)/documents/[id]/route";
+import { addNote, removeNote, saveMeeting, skipMeeting, stopMeeting } from "@/actions/meetings";
+import { GET as calendar } from "@/app/(app)/meetings/[id]/calendar/route";
+import { meetingFor } from "@/lib/meetings";
+import { requireViewer } from "@/lib/session";
 import { markAsLeft, updateDetails, updatePerson } from "@/actions/people";
+import { carryOver, moveTask, removeTask as removeWork, saveResponsibilities, saveTask } from "@/actions/work";
 import { db } from "@/db";
 import { runMigrations } from "@/db/migrate";
-import { auditLog, company, documentFiles, documents, employees, holidays, leaveRequests, leaveTypes, onboardingSteps, onboardingTasks, timeEntries, user } from "@/db/schema";
+import { auditLog, company, documentFiles, documents, employees, holidays, leaveRequests, leaveTypes, meetingNotes, meetings, onboardingSteps, onboardingTasks, tasks, timeEntries, user } from "@/db/schema";
+import { addDays, todayIn, weekStart } from "@/lib/dates";
 import { allow } from "@/lib/throttle";
 
 const form = (fields: Record<string, string>) => Object.entries(fields).reduce((data, [k, v]) => (data.append(k, v), data), new FormData());
@@ -344,5 +350,194 @@ describe("under pressure", () => {
         as(staff);
         expect(await updateDetails({}, form({ id: staff, phone: "12\u00003", address: "\u0000" }))).toEqual({ ok: "Changes saved" });
         expect((await db.select().from(employees).where(eq(employees.id, staff)))[0]).toMatchObject({ phone: "123", address: null });
+    });
+});
+
+describe("work", () => {
+    const today = todayIn("Asia/Kolkata"), monday = weekStart(today);
+    const give = (to: string, extra: Record<string, string> = {}) => saveTask({}, form({ employeeId: to, title: "Demo", deliverable: "It runs", dueDate: today, project: "", link: "", ...extra }));
+    const all = () => db.select().from(tasks);
+    const no = { error: expect.any(String) };
+
+    it("follows who may give work, and changes with the setting", async () => {
+        const tries = async () => { const out: boolean[] = []; for (const id of [hr, boss, staff]) { as(id); out.push(Boolean((await give(id === staff ? boss : staff)).ok)); } return out; };
+        expect(await tries()).toEqual([true, true, false]);
+        await db.update(company).set({ taskAssigners: "hr" });
+        expect(await tries()).toEqual([true, false, false]);
+        await db.update(company).set({ taskAssigners: "everyone" });
+        expect(await tries()).toEqual([true, true, true]);
+        await db.update(company).set({ taskAssigners: "hr" });
+        await db.update(employees).set({ canAssign: true }).where(eq(employees.id, staff));
+        expect(await tries()).toEqual([true, false, true]);
+    });
+    it("needs a clear result for work given to others, a real date and a safe link", async () => {
+        as(boss);
+        expect(await give(staff, { deliverable: " " })).toEqual({ error: expect.stringContaining("should deliver") });
+        expect(await give(staff, { dueDate: "2026-02-30" })).toEqual(no);
+        expect(await give(staff, { link: "javascript:alert(1)" })).toEqual(no);
+        expect(await give(boss, { deliverable: "" })).toEqual({ ok: "Task added" });
+    });
+    it("lets people report progress on given work, but not rewrite it", async () => {
+        as(boss);
+        await give(staff);
+        const [{ id }] = await all();
+        const change = { id, title: "Less", deliverable: "Less", dueDate: today, project: "", link: "" };
+        as(staff);
+        expect(await saveTask({}, form(change))).toEqual(no);
+        expect(await removeWork({}, form({ id }))).toEqual(no);
+        expect(await moveTask({}, form({ id, status: "stuck" }))).toEqual({ error: expect.stringContaining("in the way") });
+        expect((await moveTask({}, form({ id, status: "stuck", reason: "No access" }))).ok).toBeTruthy();
+        expect((await moveTask({}, form({ id, status: "done" }))).ok).toBeTruthy();
+        expect((await all())[0]).toMatchObject({ status: "done", stuckReason: null, doneAt: expect.any(Date) });
+        as(boss);
+        expect(await saveTask({}, form(change))).toEqual({ ok: "Task saved" });
+        expect((await all())[0]).toMatchObject({ title: "Less", employeeId: staff, createdBy: boss });
+    });
+    it("treats a project written differently as the same one", async () => {
+        as(boss);
+        await give(staff, { project: "Website" });
+        await give(staff, { project: "website " });
+        expect((await all()).map(({ project }) => project)).toEqual(["Website", "Website"]);
+    });
+    it("moves late work into this week, never into the past", async () => {
+        as(boss);
+        await give(staff, { dueDate: addDays(monday, -7) });
+        await give(staff, { dueDate: addDays(monday, -1) });
+        as(staff);
+        expect(await carryOver({}, form({ employeeId: staff }))).toEqual(no);
+        as(boss);
+        expect(await carryOver({}, form({ employeeId: staff }))).toEqual({ ok: "Moved 2 tasks to this week" });
+        for (const { dueDate } of await all()) expect(dueDate >= today && dueDate <= addDays(monday, 6)).toBe(true);
+    });
+    it("hands unfinished work to the manager when someone leaves", async () => {
+        as(boss);
+        await give(staff);
+        await give(staff, { title: "Finished" });
+        const done = (await all()).find(({ title }) => title === "Finished")!;
+        await moveTask({}, form({ id: done.id, status: "done" }));
+        as(admin);
+        await markAsLeft({}, form({ id: staff, endDate: "2026-12-30" }));
+        expect(Object.fromEntries((await all()).map((task) => [task.title, task.employeeId]))).toEqual({ Demo: boss, Finished: staff });
+        expect(await give(staff)).toEqual(no);
+    });
+    it("lets only planners write responsibilities, and only admins hand out the right to give work", async () => {
+        as(staff);
+        expect(await saveResponsibilities({}, form({ id: staff, responsibilities: "Everything" }))).toEqual(no);
+        as(boss);
+        expect(await saveResponsibilities({}, form({ id: staff, responsibilities: "Payroll" }))).toEqual({ ok: "Responsibilities saved" });
+        const job = { id: staff, firstName: "staff", lastName: "T", email: "staff@x.test", jobTitle: "Job", employmentType: "full_time", startDate: "2026-01-01", canAssign: "on" };
+        const right = async () => (await db.select().from(employees).where(eq(employees.id, staff)))[0].canAssign;
+        as(hr);
+        await updatePerson({}, form(job));
+        expect(await right()).toBe(false);
+        as(admin);
+        await updatePerson({}, form(job));
+        expect(await right()).toBe(true);
+        as(hr);
+        await updatePerson({}, form({ ...job, canAssign: "" }));
+        expect(await right()).toBe(true);
+    });
+});
+
+describe("meetings", () => {
+    const today = todayIn("Asia/Kolkata");
+    const plan = (extra: Record<string, string> = {}, people: string[] = []) => {
+        const data = form({ title: "Weekly review", audience: "team", repeats: "weekly", startDate: today, time: "16:00", minutes: "45", showWork: "on", link: "", ...extra });
+        for (const id of people) data.append("peopleIds", id);
+        return saveMeeting({}, data);
+    };
+    const only = async () => (await db.select().from(meetings))[0];
+    const inIt = async () => { const { id } = await only(); const out: string[] = []; for (const [name, who] of Object.entries({ admin, hr, boss, staff })) { as(who); if (await meetingFor(await requireViewer(), id)) out.push(name); } return out; };
+    const no = { error: expect.any(String) };
+
+    it("follows who may invite whom", async () => {
+        as(staff);
+        expect(await plan()).toEqual(no);
+        as(boss);
+        expect(await plan({ audience: "everyone" })).toEqual(no);
+        expect(await plan({ audience: "people" }, [hr])).toEqual(no);
+        expect((await plan({ audience: "people" }, [staff])).ok).toBeTruthy();
+        as(hr);
+        expect(await plan()).toEqual(no);
+        expect((await plan({ audience: "everyone" })).ok).toBeTruthy();
+        await db.update(company).set({ taskAssigners: "everyone" });
+        as(staff);
+        expect((await plan({ audience: "people" }, [admin])).ok).toBeTruthy();
+    });
+    it("checks dates, times and links", async () => {
+        as(boss);
+        for (const wrong of <Record<string, string>[]>[{ startDate: addDays(today, -1) }, { time: "25:00" }, { minutes: "0" }, { repeats: "hourly" }, { link: "javascript:alert(1)" }, { title: " " }, { audience: "people" }]) expect(await plan(wrong)).toEqual(no);
+    });
+    it("is closed to everyone else, HR and admins included, and follows the team", async () => {
+        as(boss);
+        await plan();
+        expect(await inIt()).toEqual(["boss", "staff"]);
+        await db.update(employees).set({ managerId: boss }).where(eq(employees.id, hr));
+        expect(await inIt()).toEqual(["hr", "boss", "staff"]);
+        const { id } = await only();
+        as(admin);
+        for (const attempt of [addNote({}, form({ id, date: today, kind: "note", text: "x" })), skipMeeting({}, form({ id, date: today })), stopMeeting({}, form({ id })), plan({ id })]) expect(await attempt).toEqual(no);
+        expect((await calendar(new Request("http://x"), { params: Promise.resolve({ id }) })).status).toBe(404);
+    });
+    it("lets everyone in it write, and only the author or organiser remove", async () => {
+        as(boss);
+        await plan();
+        const { id } = await only();
+        const write = (kind: string, date = today) => addNote({}, form({ id, date, kind, text: "Hello" }));
+        expect(await write("note")).toEqual({ ok: "Note added" });
+        as(staff);
+        expect(await write("topic")).toEqual({ ok: "Topic added" });
+        expect(await write("topic", addDays(today, 1))).toEqual(no);
+        const [bosses, own] = await db.select().from(meetingNotes).orderBy(meetingNotes.createdAt);
+        expect(await removeNote({}, form({ id: bosses.id }))).toEqual(no);
+        expect(await plan({ id })).toEqual(no);
+        as(boss);
+        expect(await removeNote({}, form({ id: own.id }))).toEqual({ ok: "Removed" });
+    });
+    it("turns action points into tasks, only from inside the meeting", async () => {
+        as(boss);
+        await plan();
+        const { id } = await only();
+        const point = (employeeId: string, date = today) => saveTask({}, form({ employeeId, title: "Fix it", deliverable: "Fixed", dueDate: addDays(today, 7), project: "", link: "", meetingId: id, meetingDate: date }));
+        expect((await point(staff)).ok).toBeTruthy();
+        expect(await point(staff, addDays(today, 3))).toEqual(no);
+        as(hr);
+        expect(await point(staff)).toEqual(no);
+        expect(await db.select().from(tasks)).toMatchObject([{ meetingId: id, meetingDate: today, employeeId: staff }]);
+    });
+    it("calls off one date, puts it back, and stops for good", async () => {
+        as(boss);
+        await plan({ startDate: addDays(today, 1) });
+        const { id } = await only();
+        const skip = (date: string) => skipMeeting({}, form({ id, date }));
+        expect(await skip(addDays(today, 2))).toEqual(no);
+        expect(await skip(addDays(today, 1))).toEqual({ ok: "Called off" });
+        expect((await only()).skipped).toEqual([addDays(today, 1)]);
+        const file = await (await calendar(new Request("http://x"), { params: Promise.resolve({ id }) })).text();
+        expect(file).toContain("RRULE:FREQ=WEEKLY\r\n");
+        expect(file).toContain(`EXDATE;TZID=Asia/Kolkata:${addDays(today, 1).replaceAll("-", "")}T160000`);
+        expect(await skip(addDays(today, 1))).toEqual({ ok: "Back on" });
+        expect(await stopMeeting({}, form({ id }))).toEqual({ ok: "Meeting stopped" });
+        expect(await stopMeeting({}, form({ id }))).toEqual(no);
+    });
+    it("keeps the original pattern when only the name changes", async () => {
+        as(boss);
+        await plan();
+        const { id } = await only();
+        const start = addDays(today, -21);
+        await db.update(meetings).set({ startDate: start }).where(eq(meetings.id, id));
+        expect(await plan({ id, title: "Renamed" })).toEqual({ ok: "Meeting saved" });
+        expect(await only()).toMatchObject({ title: "Renamed", startDate: start });
+        await plan({ id, startDate: addDays(today, 2) });
+        expect((await only()).startDate).toBe(addDays(today, 2));
+    });
+    it("goes to the manager when the organiser leaves", async () => {
+        await db.update(employees).set({ managerId: hr }).where(eq(employees.id, boss));
+        as(boss);
+        await plan();
+        as(admin);
+        await markAsLeft({}, form({ id: boss, endDate: today }));
+        expect((await only()).organiserId).toBe(hr);
+        expect(await inIt()).toEqual(["hr", "staff"]);
     });
 });

@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { db, type Tx } from "@/db";
-import { type Employee, employees, employmentEnum, invites, leaveRequests, onboardingTasks, roleEnum, session, timeEntries, user } from "@/db/schema";
+import { type Employee, employees, employmentEnum, invites, leaveRequests, meetings, onboardingTasks, roleEnum, session, tasks, timeEntries, user } from "@/db/schema";
 import { audit, fullName } from "@/lib/audit";
 import { appUrl } from "@/lib/auth";
 import { isDate, todayIn } from "@/lib/dates";
@@ -95,13 +95,14 @@ export async function addPerson(_: FormState, form: FormData): Promise<FormState
         const viewer = await requireViewer(isHr);
         const input = read(personForm, form);
         const role = isAdmin(viewer) ? (input.role ?? "employee") : "employee";
+        const canAssign = isAdmin(viewer) && form.get("canAssign") === "on";
         const invite = form.get("invite") === "on";
         const onboard = form.get("onboard") === "on";
         const { timezone } = await getCompany();
         const { person, token, managerSteps } = await db.transaction(async (tx) => {
             await checkManager(tx, input.managerId);
-            const [person] = await tx.insert(employees).values({ ...input, role }).returning();
-            await audit(tx, viewer, `Added ${fullName(person)}`, { role });
+            const [person] = await tx.insert(employees).values({ ...input, role, canAssign }).returning();
+            await audit(tx, viewer, `Added ${fullName(person)}`, { role, canAssign });
             const managerSteps = onboard ? await giveChecklist(tx, viewer, person, todayIn(timezone)) : 0;
             return { person, managerSteps, token: invite ? await createInvite(tx, person) : null };
         }).catch(emailTaken);
@@ -122,7 +123,8 @@ export async function updatePerson(_: FormState, form: FormData): Promise<FormSt
             const role = isAdmin(viewer) ? (input.role ?? person.role) : person.role;
             if (person.role === "admin" && role !== "admin") await keepOneAdmin(tx, person.id);
             await checkManager(tx, input.managerId, person.id);
-            const next = { ...input, role };
+            const canAssign = isAdmin(viewer) ? form.get("canAssign") === "on" : person.canAssign;
+            const next = { ...input, role, canAssign };
             const changed = (Object.keys(next) as (keyof typeof next)[]).filter((key) => (next[key] ?? null) !== person[key]);
             if (!changed.length) return;
             await tx.update(employees).set(next).where(eq(employees.id, person.id));
@@ -195,6 +197,9 @@ export async function markAsLeft(_: FormState, form: FormData): Promise<FormStat
             await tx.update(employees).set({ managerId: person.managerId }).where(eq(employees.managerId, person.id));
             await tx.update(timeEntries).set({ endedAt: sql`now()` }).where(and(eq(timeEntries.employeeId, person.id), sql`${timeEntries.endedAt} is null`));
             await tx.update(leaveRequests).set({ status: "cancelled" }).where(and(eq(leaveRequests.employeeId, person.id), eq(leaveRequests.status, "pending")));
+            // Unfinished work goes to their manager, so it isn't forgotten.
+            await tx.update(tasks).set({ employeeId: person.managerId ?? viewer.id }).where(and(eq(tasks.employeeId, person.id), ne(tasks.status, "done")));
+            await tx.update(meetings).set({ organiserId: person.managerId ?? viewer.id }).where(eq(meetings.organiserId, person.id));
             await tx.delete(invites).where(eq(invites.employeeId, person.id));
             if (person.userId) await tx.delete(session).where(eq(session.userId, person.userId));
             await audit(tx, viewer, `Marked ${fullName(person)} as left`, { endDate });

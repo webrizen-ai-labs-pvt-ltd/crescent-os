@@ -23,6 +23,8 @@ const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCode
 
 export type Mail = {
     to: string;
+    /** More people, who don't see each other's addresses. */
+    bcc?: string[];
     subject: string;
     lines: string[];
     action?: { label: string; url: string };
@@ -30,10 +32,10 @@ export type Mail = {
 };
 
 /** Sends one email. Without SMTP settings it prints the email to the server log. */
-export async function sendMail({ to, subject, lines, action, footnote }: Mail) {
+export async function sendMail({ to, bcc, subject, lines, action, footnote }: Mail) {
     const text = [...lines, action && `${action.label}: ${action.url}`, footnote].filter(Boolean).join("\n\n");
     if (!mailConfigured()) {
-        console.log(`\n[email not sent: SMTP_HOST is empty]\nTo: ${to}\nSubject: ${subject}\n\n${text}\n`);
+        console.log(`\n[email not sent: SMTP_HOST is empty]\nTo: ${[to, ...(bcc ?? [])].join(", ")}\nSubject: ${subject}\n\n${text}\n`);
         return;
     }
     const p = (body: string, style = "") => `<p style="margin:0 0 16px;font-size:16px;line-height:24px;${style}">${escape(body)}</p>`;
@@ -46,7 +48,7 @@ ${action ? `<p style="margin:24px 0"><a href="${escape(action.url)}" style="disp
 ${footnote ? p(footnote, "font-size:14px;line-height:20px;color:#717680") : ""}
 </div></body></html>`;
     await getTransport().sendMail({
-        from: process.env.MAIL_FROM, to, subject: subject.replace(/[\r\n]+/g, " "), text, html,
+        from: process.env.MAIL_FROM, to, bcc, subject: subject.replace(/[\r\n]+/g, " "), text, html,
         attachments: [{ filename: "crescent-os.png", content: emailLogo, encoding: "base64", cid: "logo", contentDisposition: "inline" }],
     });
 }

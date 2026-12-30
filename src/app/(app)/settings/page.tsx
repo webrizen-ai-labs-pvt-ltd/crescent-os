@@ -12,7 +12,7 @@ import { holidays, leaveTypes } from "@/db/schema";
 import { formatDate } from "@/lib/dates";
 import { mailConfigured } from "@/lib/mail";
 import { isAdmin, isHr } from "@/lib/permissions";
-import { companyAnswers, companyQuestions } from "@/lib/questions";
+import { assignersLabel, companyAnswers, companyQuestions } from "@/lib/questions";
 import { allDepartments } from "@/lib/queries";
 import { getCompany, requireViewer } from "@/lib/session";
 
@@ -50,7 +50,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 {topic === "company" && isAdmin(viewer) && (
                     <div className="grid gap-7 lg:grid-cols-[1.4fr_1fr]">
                     <Section title="Company" action={<ChatModal trigger="Edit" color="secondary" title="Edit company" action={saveCompany} submit="Save changes" known={companyAnswers(company)} intro="Here's how things are set. Tap anything to change it." questions={companyQuestions} />}>
-                        <Facts items={[["Name", company.name], ["Time zone", company.timezone.replaceAll("_", " ")], ["Hours in a working day", String(company.hoursPerDay)], ["Working days", week.filter(([day]) => company.workDays.includes(day)).map(([, label]) => label).join(", ")], ["Breaks", company.paidBreaks ? "Paid" : "Unpaid"]]} />
+                        <Facts items={[["Name", company.name], ["Time zone", company.timezone.replaceAll("_", " ")], ["Hours in a working day", String(company.hoursPerDay)], ["Working days", week.filter(([day]) => company.workDays.includes(day)).map(([, label]) => label).join(", ")], ["Breaks", company.paidBreaks ? "Paid" : "Unpaid"], ["Who can give work", assignersLabel[company.taskAssigners]]]} />
                     </Section>
                         <div aria-hidden="true" className="relative isolate flex min-h-72 items-center justify-center overflow-hidden rounded-[1.75rem] p-8">
                             <LiveLight art="silver" className="absolute inset-0 -z-1" />

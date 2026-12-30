@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/app/page";
 import { Button } from "@/components/base/buttons/button";
 import type { Company } from "@/db/schema";
 import { INVITE_DAYS } from "@/lib/invites";
-import { isAdmin, isHr, isManager, type Viewer } from "@/lib/permissions";
+import { canStartMeeting, hasTeamWork, isAdmin, isHr, isManager, type Viewer } from "@/lib/permissions";
 import { getCompany, requireViewer } from "@/lib/session";
 
 export const metadata: Metadata = { title: "User manual" };
@@ -12,7 +12,9 @@ export const metadata: Metadata = { title: "User manual" };
 type Topic = { id: string; title: string; about: string; steps: string[]; notes?: string[]; open?: { href: string; label: string } };
 
 /** Only what this person can really do, in the order they are likely to need it. */
-const chapters = (viewer: Viewer, { hoursPerDay, paidBreaks }: Company): { title: string; topics: Topic[] }[] => [
+const chapters = (viewer: Viewer, company: Company): { title: string; topics: Topic[] }[] => {
+    const { hoursPerDay, paidBreaks } = company;
+    return [
     ...(isHr(viewer) ? [{
         title: "Set up the company",
         topics: [
@@ -42,7 +44,7 @@ const chapters = (viewer: Viewer, { hoursPerDay, paidBreaks }: Company): { title
             {
                 id: "leaving", title: "When someone leaves", about: "They lose access at once, and their records stay.",
                 steps: ["Open their page and choose Mark as left.", "Enter their last day and confirm."],
-                notes: ["People who reported to them move to their manager.", "If they return, open their page and choose Bring back. They can sign in again right away."],
+                notes: ["People who reported to them move to their manager, and so do their unfinished tasks and their meetings.", "If they return, open their page and choose Bring back. They can sign in again right away."],
             },
         ],
     }] : []),
@@ -54,6 +56,18 @@ const chapters = (viewer: Viewer, { hoursPerDay, paidBreaks }: Company): { title
                 steps: ["On Home, choose Clock in when you start.", "Going for lunch or a coffee? Choose Take a break, then Back to work when you return.", "Choose Clock out at the end of the day. If you're on a break, that ends too."],
                 notes: [`The moon at the top right lights up as you work and is full after ${hoursPerDay} hours. A green dot means you're working, and amber means you're on a break.`, `Breaks ${paidBreaks ? "count" : "don't count"} towards your hours.`, "Choose the moon on any page to come back to your day. You can also drag it, just for fun.", "Forgot to clock out? Ask your manager or HR to correct it."],
                 open: { href: "/", label: "Go to your day" },
+            },
+            {
+                id: "work", title: "Know what to work on", about: "Your tasks for the week are on Home, and Work shows the weeks before and after.",
+                steps: ["Start with anything marked late, then go by due date.", "Read Done when. It says what the result should be.", "Choose Start when you begin and Done when it's finished.", "Can't go on? Choose I'm stuck and say what you need. Whoever gave you the task gets an email."],
+                notes: ["Add your own tasks from Work. You can change and remove those.", "To change a task someone gave you, talk to them. They can edit it.", "Your manager and HR can see all your tasks."],
+                open: { href: "/work", label: "Open your work" },
+            },
+            {
+                id: "meetings", title: "Get ready for a meeting", about: "Today's meetings are on Home. The agenda fills itself from everyone's tasks.",
+                steps: ["Open Meetings and choose one.", "Under To talk about, add challenges and questions before it starts.", "During the meeting, anyone can add notes, decisions and action points.", "Choose Add to calendar once to get reminders in your own calendar."],
+                notes: ["Action points become tasks, so they show up on that person's Home.", "Use Previous to read what was agreed last time.", "Only people in a meeting can open it. That includes HR and admins."],
+                open: { href: "/meetings", label: "Open meetings" },
             },
             {
                 id: "leave", title: "Ask for time off", about: "Your balance is on the Leave page.",
@@ -73,6 +87,27 @@ const chapters = (viewer: Viewer, { hoursPerDay, paidBreaks }: Company): { title
             },
         ],
     },
+    ...(hasTeamWork(viewer, company) ? [{
+        title: "Planning work",
+        topics: [
+            {
+                id: "plan", title: "Plan the week", about: "Do it before the week starts, and everyone finds their tasks when they clock in.",
+                steps: ["Open Work, then Team, and choose Next week.", "Choose Give work, or open someone's card to plan just for them.", "Say what needs to be done, how you'll know it's finished and when it's due.", "Name a project to follow it under Projects."],
+                notes: ["Cards show who has nothing planned, who is late or stuck, and who is on leave.", "You can plan for new people before they first sign in.", "Someone gets one email an hour at most, however many tasks you give them.", "Unfinished tasks stay under Late until they're done or moved to this week."],
+                open: { href: "/work?view=team", label: "Open team work" },
+            },
+            ...(canStartMeeting(viewer, company) ? [{
+                id: "run-meeting", title: "Set up a regular meeting", about: "Any day, any group, as many as you need. A Friday review of the week works well.",
+                steps: ["Open Meetings and choose Set up a meeting.", "Say who comes, how often, and when the first one is. The rest follow the same day.", "Add a video link if you meet online."],
+                notes: ["New people in a team or department are included from then on.", "Go through Stuck and Late first. That's where a meeting helps most.", "To call off one date, open it and choose Skip. Everyone gets an email. You can put it back from the same place.", "For a private talk, choose No when asked about tasks in the agenda."],
+                open: { href: "/meetings", label: "Open meetings" },
+            }] : []),
+            {
+                id: "responsible", title: "Write down who looks after what", about: "For things that never end, such as payroll. Everyone can see them.",
+                steps: ["Open someone's page from People.", "Under Responsible for, choose Edit and write one thing per line."],
+            },
+        ],
+    }] : []),
     ...(isManager(viewer) ? [{
         title: "Looking after people",
         topics: [
@@ -116,7 +151,7 @@ const chapters = (viewer: Viewer, { hoursPerDay, paidBreaks }: Company): { title
             {
                 id: "access", title: "Decide who can do what", about: "Set someone's access from Edit in the Job section of their page.",
                 steps: [],
-                notes: ["Employee: their own time, leave and documents, and the people directory.", "Manager: anyone with people reporting to them. They also see their team's time and leave.", "HR: everyone's records, plus leave types, holidays and departments.", "Admin: everything, including company settings and the audit log.", "There's always at least one admin, so add a second in case you're away."],
+                notes: ["Employee: their own time, leave and documents, and the people directory.", "Manager: anyone with people reporting to them. They also see their team's time and leave.", "HR: everyone's records, plus leave types, holidays and departments.", "Admin: everything, including company settings and the audit log.", "Choose who can give work in Settings, under Company. To let just one person give work to anyone, edit the Job section of their page.", "There's always at least one admin, so add a second in case you're away."],
             },
             {
                 id: "audit", title: "See who changed what", about: "The audit log keeps changes to records, time and leave, with who made them and when.",
@@ -124,7 +159,8 @@ const chapters = (viewer: Viewer, { hoursPerDay, paidBreaks }: Company): { title
             },
         ],
     }] : []),
-];
+    ];
+};
 
 export default async function ManualPage() {
     const viewer = await requireViewer();

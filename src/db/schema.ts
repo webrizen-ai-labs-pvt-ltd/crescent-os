@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-    type AnyPgColumn, bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
+    type AnyPgColumn, bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -86,6 +86,14 @@ export const employeeStatusEnum = pgEnum("employee_status", ["active", "left"]);
 export const entryKindEnum = pgEnum("entry_kind", ["work", "break"]);
 export const leaveStatusEnum = pgEnum("leave_status", ["pending", "approved", "declined", "cancelled"]);
 
+/** Who can give work to others: only HR, managers for their own team, or anyone. */
+export const taskAssignersEnum = pgEnum("task_assigners", ["hr", "managers", "everyone"]);
+export const workStatusEnum = pgEnum("work_status", ["todo", "doing", "stuck", "done"]);
+
+export const audienceEnum = pgEnum("meeting_audience", ["people", "team", "department", "everyone"]);
+export const repeatsEnum = pgEnum("meeting_repeats", ["once", "daily", "weekly", "fortnightly", "monthly"]);
+export const noteKindEnum = pgEnum("meeting_note_kind", ["topic", "note", "decision"]);
+
 /** Always exactly one row: one installation serves one company. */
 export const company = pgTable("company", {
     id: integer("id").primaryKey().default(1),
@@ -96,6 +104,7 @@ export const company = pgTable("company", {
     hoursPerDay: numeric("hours_per_day", { precision: 4, scale: 2, mode: "number" }).notNull().default(8),
     /** For new breaks. Each break keeps the answer it started with. */
     paidBreaks: boolean("paid_breaks").notNull().default(false),
+    taskAssigners: taskAssignersEnum("task_assigners").notNull().default("managers"),
     createdAt: createdAt(),
 }, (t) => [check("company_single_row", sql`${t.id} = 1`)]);
 
@@ -116,6 +125,10 @@ export const employees = pgTable("employees", {
     jobTitle: text("job_title").notNull(),
     departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
     managerId: uuid("manager_id").references((): AnyPgColumn => employees.id, { onDelete: "set null" }),
+    /** May give work to anyone, whatever the company setting says. For project leads who manage nobody. */
+    canAssign: boolean("can_assign").notNull().default(false),
+    /** What they look after all the time, one per line. Weekly work is in `tasks`. */
+    responsibilities: text("responsibilities"),
     employmentType: employmentEnum("employment_type").notNull().default("full_time"),
     startDate: date("start_date").notNull(),
     endDate: date("end_date"),
@@ -239,6 +252,73 @@ export const onboardingTasks = pgTable("onboarding_tasks", {
     doneBy: uuid("done_by").references(() => employees.id, { onDelete: "set null" }),
 }, (t) => [index("onboarding_tasks_employee_idx").on(t.employeeId)]);
 
+/* ---------- Work ---------- */
+
+export const meetings = pgTable("meetings", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    organiserId: uuid("organiser_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+    /** "team" is everyone below the organiser. Only "people" uses `meetingPeople`. */
+    audience: audienceEnum("audience").notNull(),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    /** The first one. The weekday, and the week of the month, come from this date. */
+    startDate: date("start_date").notNull(),
+    /** "HH:MM" in the company's time zone. */
+    time: text("time").notNull(),
+    minutes: integer("minutes").notNull(),
+    repeats: repeatsEnum("repeats").notNull(),
+    /** Set when the meeting is stopped. Notes from before stay. */
+    endDate: date("end_date"),
+    skipped: date("skipped").array().notNull().default([]),
+    link: text("link"),
+    /** Whether the agenda lists everyone's tasks. */
+    showWork: boolean("show_work").notNull().default(true),
+    createdAt: createdAt(),
+});
+
+export const meetingPeople = pgTable("meeting_people", {
+    meetingId: uuid("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+    employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.meetingId, t.employeeId] })]);
+
+/** Each line is kept on its own, so people can write at the same time without losing each other's words. */
+export const meetingNotes = pgTable("meeting_notes", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    meetingId: uuid("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    kind: noteKindEnum("kind").notNull(),
+    text: text("text").notNull(),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+}, (t) => [index("meeting_notes_meeting_idx").on(t.meetingId, t.date)]);
+
+/** A task belongs to the week it is due in. */
+export const tasks = pgTable("tasks", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The one person responsible. */
+    employeeId: uuid("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").references(() => employees.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    /** What is there when it's finished. Always filled in for work given by someone else. */
+    deliverable: text("deliverable"),
+    project: text("project"),
+    link: text("link"),
+    dueDate: date("due_date").notNull(),
+    status: workStatusEnum("status").notNull().default("todo"),
+    stuckReason: text("stuck_reason"),
+    doneAt: at("done_at"),
+    /** The meeting where it was agreed. */
+    meetingId: uuid("meeting_id").references(() => meetings.id, { onDelete: "set null" }),
+    meetingDate: date("meeting_date"),
+    createdAt: createdAt(),
+}, (t) => [
+    index("tasks_meeting_idx").on(t.meetingId, t.meetingDate),
+    index("tasks_employee_idx").on(t.employeeId, t.dueDate),
+    index("tasks_due_idx").on(t.dueDate),
+    check("tasks_stuck_reason", sql`(${t.status} = 'stuck') = (${t.stuckReason} is not null)`),
+    check("tasks_done_at", sql`(${t.status} = 'done') = (${t.doneAt} is not null)`),
+]);
+
 /* ---------- Audit ---------- */
 
 export const auditLog = pgTable("audit_log", {
@@ -255,5 +335,8 @@ export type Employee = typeof employees.$inferSelect;
 export type Document = typeof documents.$inferSelect;
 export type OnboardingStep = typeof onboardingSteps.$inferSelect;
 export type OnboardingTask = typeof onboardingTasks.$inferSelect;
+export type Meeting = typeof meetings.$inferSelect;
+export type MeetingNote = typeof meetingNotes.$inferSelect;
+export type Task = typeof tasks.$inferSelect;
 export type Company = typeof company.$inferSelect;
 export type LeaveStatus = (typeof leaveStatusEnum.enumValues)[number];

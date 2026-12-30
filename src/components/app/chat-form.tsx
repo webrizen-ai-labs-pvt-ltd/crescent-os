@@ -44,7 +44,7 @@ export function ChatForm({ action, questions, submit, intro, fixed = {}, known, 
     const [answers, setAnswers] = useState<Answers>(known ?? {});
     const [changing, setChanging] = useState<string>();
     const end = useRef<HTMLDivElement>(null);
-    const shown = questions.filter(({ unless }) => !unless || answers[unless.name] !== unless.is);
+    const shown = questions.filter(({ unless, when }) => (!unless || answers[unless.name] !== unless.is) && (!when || answers[when.name] === when.is));
     const next = shown.find(({ name }) => name === changing) ?? shown.find(({ name }) => answers[name] === undefined);
 
     const [state, send, pending] = useActionState(async (previous: FormState, data: FormData) => {
@@ -139,6 +139,7 @@ function Composer({ question, value, onAnswer, onCancel, autoFocus }: { question
     const [picked, setPicked] = useState<string[]>(Array.isArray(value) ? value : []);
     const [error, setError] = useState<string>();
     const [reveal, setReveal] = useState(false);
+    const [find, setFind] = useState("");
     const box = useRef<HTMLDivElement>(null);
     const list = useMemo(() => (type === "timezone" ? zones(typeof value === "string" && value ? value : Intl.DateTimeFormat().resolvedOptions().timeZone) : options), [type, options, value]);
     useEffect(() => {
@@ -156,13 +157,26 @@ function Composer({ question, value, onAnswer, onCancel, autoFocus }: { question
         );
     }
     if (type === "many") {
+        // Picked ones come first, so they stay in view in a long list.
+        const matching = list.filter(({ label }) => label.toLowerCase().includes(find.trim().toLowerCase()));
+        const found = list.length > 12 ? [...matching.filter(({ value: one }) => picked.includes(one)), ...matching.filter(({ value: one }) => !picked.includes(one))].slice(0, 60) : list;
         return (
             <div ref={box} role="group" aria-labelledby="chat-question" data-question={name} className="flex flex-wrap items-center gap-2">
-                {list.map((option, index) => {
+                {list.length > 12 && <input type="search" data-first aria-label="Find in the list" placeholder="Find someone" value={find} onChange={(event) => setFind(event.target.value)} className="w-full rounded-full well px-5 py-2.5 text-md text-primary outline-focus-ring placeholder:text-placeholder focus-visible:outline-2" />}
+                <div className="flex max-h-44 w-full flex-wrap gap-2 overflow-y-auto p-1">
+                {found.map((option, index) => {
                     const on = picked.includes(option.value);
-                    return <button key={option.value} type="button" data-first={index === 0 || undefined} aria-pressed={on} onClick={() => setPicked(on ? picked.filter((one) => one !== option.value) : [...picked, option.value])} className={cx(chip, on ? "pill-ink" : "pill-glass text-primary")}>{option.label}</button>;
+                    return <button key={option.value} type="button" data-first={index === 0 || undefined} aria-pressed={on} onClick={() => {
+                        setPicked(on ? picked.filter((one) => one !== option.value) : [...picked, option.value]);
+                        if (find) {
+                            setFind(""); // ready for the next name
+                            box.current?.querySelector<HTMLElement>("input")?.focus();
+                        }
+                    }} className={cx(chip, on ? "pill-ink" : "pill-glass text-primary")}>{option.label}</button>;
                 })}
-                <Button size="md" isDisabled={!picked.length} onPress={() => onAnswer(picked)}>Continue</Button>{cancel}
+                {!found.length && <p className="px-3 py-2 text-sm text-tertiary">Nobody matches.</p>}
+                </div>
+                <Button size="md" isDisabled={!picked.length} onPress={() => onAnswer(picked)}>{list.length > 12 && picked.length ? `Continue with ${picked.length}` : "Continue"}</Button>{cancel}
             </div>
         );
     }
@@ -190,8 +204,9 @@ function Composer({ question, value, onAnswer, onCancel, autoFocus }: { question
                             {type === "choice" && !list.some((option) => option.value === "") && <option value="">Choose</option>}
                             {list.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
-                    ) : <input {...common} type={reveal ? "text" : type} maxLength={type === "date" || type === "time" || type === "number" ? undefined : (question.max ?? 120)} step={type === "number" ? "any" : undefined} defaultValue={single} placeholder={question.placeholder} autoComplete={question.autoComplete ?? "off"} />}
+                    ) : <input {...common} type={reveal ? "text" : type} list={question.suggest?.length ? `suggest-${name}` : undefined} maxLength={type === "date" || type === "time" || type === "number" ? undefined : (question.max ?? 120)} step={type === "number" ? "any" : undefined} defaultValue={single} placeholder={question.placeholder} autoComplete={question.autoComplete ?? "off"} />}
                 {type === "password" && <button type="button" onClick={() => setReveal(!reveal)} aria-label={reveal ? "Hide what I typed" : "Show what I typed"} className="flex size-10 shrink-0 cursor-pointer items-center justify-center self-center rounded-full text-fg-quaternary outline-focus-ring focus-visible:outline-2">{reveal ? <EyeOff className="size-5" /> : <Eye className="size-5" />}</button>}
+                {question.suggest && question.suggest.length > 0 && <datalist id={`suggest-${name}`}>{question.suggest.map((one) => <option key={one} value={one} />)}</datalist>}
                 <button type="submit" aria-label="Send answer" className="my-1.5 flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full pill-ink outline-offset-2 outline-focus-ring transition active:scale-95 focus-visible:outline-2"><ArrowUp className="size-5" aria-hidden="true" /></button>
             </form>
             {error && <p id="chat-error" role="alert" className="px-5 text-sm font-medium text-error-primary">{error}</p>}

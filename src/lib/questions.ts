@@ -1,4 +1,4 @@
-import type { Company, Employee, OnboardingStep } from "@/db/schema";
+import type { Company, Employee, Meeting, OnboardingStep, Task } from "@/db/schema";
 
 export type Answers = Record<string, string | string[]>;
 export type Question = {
@@ -13,6 +13,8 @@ export type Question = {
     hint?: string;
     placeholder?: string;
     max?: number;
+    /** Offered while typing. Anything else is fine too. */
+    suggest?: string[];
     autoComplete?: string;
     /** Filled in to begin with. */
     start?: string;
@@ -20,10 +22,15 @@ export type Question = {
     copy?: string;
     /** Skip it when an earlier answer has this value. */
     unless?: { name: string; is: string };
+    /** Ask it only when an earlier answer has this value. */
+    when?: { name: string; is: string };
 };
 
 export const roleLabel = { admin: "Admin", hr: "HR", employee: "Employee" } as const;
 export const employmentLabel = { full_time: "Full time", part_time: "Part time", contractor: "Contractor", intern: "Intern" } as const;
+export const assignersLabel = { hr: "Only HR and admins", managers: "Managers, for their team", everyone: "Everyone" } as const;
+export const audienceLabel = { people: "People I pick", team: "My whole team", department: "A department", everyone: "Everyone" } as const;
+export const repeatsLabel = { once: "Just once", daily: "Every working day", weekly: "Every week", fortnightly: "Every two weeks", monthly: "Every month" } as const;
 export const ownerLabel = { person: "New person", manager: "Manager", hr: "HR" } as const;
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
@@ -48,7 +55,7 @@ export function jobQuestions({ person, people, departments, canSetRole, today }:
         ...(managers.length ? [{ name: "managerId", label: "Manager", ask: "Who does {firstName} report to?", hint: "They approve leave and time changes.", type: "choice", optional: true, options: [...managers.map((one) => ({ value: one.id, label: `${one.firstName} ${one.lastName}` })), { value: "", label: "Nobody" }] } satisfies Question] : []),
         { name: "employmentType", label: "Employment type", ask: "How is {firstName} employed?", type: "choice", options: options(employmentLabel) },
         { name: "startDate", label: "Start date", ask: "When does {firstName} start?", type: "date", start: today },
-        ...(canSetRole ? [{ name: "role", label: "Access", ask: "How much access should {firstName} have?", hint: "HR manages people and leave. Admins can also change company settings and read the audit log.", type: "choice", options: options(roleLabel) } satisfies Question] : []),
+        ...(canSetRole ? [{ name: "role", label: "Access", ask: "How much access should {firstName} have?", hint: "HR manages people and leave. Admins can also change company settings and read the audit log.", type: "choice", options: options(roleLabel) }, { name: "canAssign", label: "Gives work to anyone", ask: "Can {firstName} give work to anyone in the company?", hint: "Useful for project leads. They'll see everyone's tasks. HR and admins always can.", type: "yesno" }] satisfies Question[] : []),
         ...(person ? [] : [
             { name: "invite", label: "Invite", ask: "Shall I email {firstName} an invite now?", hint: "You can also do it later from their page.", type: "yesno" },
             { name: "onboard", label: "Onboarding", ask: "Start the onboarding checklist too?", hint: "It gives steps to {firstName}, their manager and HR.", type: "yesno" },
@@ -58,7 +65,7 @@ export function jobQuestions({ person, people, departments, canSetRole, today }:
 
 export const jobAnswers = (person: Employee): Answers => ({
     firstName: person.firstName, lastName: person.lastName, email: person.email, jobTitle: person.jobTitle, departmentId: person.departmentId ?? "", managerId: person.managerId ?? "",
-    employmentType: person.employmentType, startDate: person.startDate, role: person.role,
+    employmentType: person.employmentType, startDate: person.startDate, role: person.role, canAssign: person.canAssign ? "on" : "",
 });
 
 export const detailQuestions: Question[] = [
@@ -96,9 +103,10 @@ export const companyQuestions: Question[] = [
     { name: "hoursPerDay", label: "Hours in a working day", ask: "How many hours are in a working day?", type: "number" },
     { name: "workDays", label: "Working days", ask: "Which days do you work?", type: "many", options: week },
     { name: "paidBreaks", label: "Paid breaks", ask: "Do breaks count as worked time?", hint: "This applies to breaks from now on. Past ones stay as they were.", type: "yesno" },
+    { name: "taskAssigners", label: "Who can give work", ask: "Who can give work to others?", hint: "Whoever can give someone work also sees their tasks. You can also allow one person, from their page.", type: "choice", options: options(assignersLabel) },
 ];
 
-export const companyAnswers = (company: Company): Answers => ({ name: company.name, timezone: company.timezone, hoursPerDay: String(company.hoursPerDay), workDays: week.map(({ value }) => value).filter((value) => company.workDays.includes(Number(value))), paidBreaks: company.paidBreaks ? "on" : "" });
+export const companyAnswers = (company: Company): Answers => ({ name: company.name, timezone: company.timezone, hoursPerDay: String(company.hoursPerDay), workDays: week.map(({ value }) => value).filter((value) => company.workDays.includes(Number(value))), paidBreaks: company.paidBreaks ? "on" : "", taskAssigners: company.taskAssigners });
 
 /** `today` asks for a date instead of a number of days, for a step that is for one person only. */
 export const stepQuestions = (today?: string): Question[] => [
@@ -112,3 +120,33 @@ export const stepQuestions = (today?: string): Question[] => [
 ];
 
 export const stepAnswers = (step: OnboardingStep): Answers => ({ title: step.title, details: step.details ?? "", owner: step.owner, dueDays: String(step.dueDays), needsFile: step.needsFile ? "on" : "" });
+
+/** `people` asks who it is for. `own` is for someone adding a task to their own list. */
+export const taskQuestions = ({ people, own, projects, due }: { people?: { id: string; name: string }[]; own?: boolean; projects: string[]; due?: string }): Question[] => [
+    ...(people ? [{ name: "employeeId", label: "Responsible", ask: "Who is this for?", hint: "One person is responsible, even if others help.", type: "choice", options: people.map(({ id, name }) => ({ value: id, label: name })) } satisfies Question] : []),
+    { name: "title", label: "Task", ask: "What needs to be done?", placeholder: "Prepare the client demo" },
+    { name: "deliverable", label: "Done when", ask: "How will you both know it's finished?", hint: "Describe the result, not the effort.", type: "textarea", placeholder: "A 10 minute demo that runs on the staging site", optional: own },
+    { name: "dueDate", label: "Due", ask: "When is it due?", hint: "It shows up in that week's plan.", type: "date", start: due },
+    { name: "project", label: "Project", ask: "Is it part of a project?", hint: "Pick one or type a new name.", max: 60, optional: true, suggest: projects },
+    { name: "link", label: "Link", ask: "Is there a link that helps?", hint: "A document, design or ticket.", placeholder: "https://", max: 500, optional: true },
+];
+
+export const taskAnswers = (task: Task): Answers => ({ title: task.title, deliverable: task.deliverable ?? "", dueDate: task.dueDate, project: task.project ?? "", link: task.link ?? "" });
+
+export const meetingQuestions = ({ audiences, people, departments, start, organiser }: { audiences: Meeting["audience"][]; people: { id: string; name: string }[]; departments: { id: string; name: string }[]; start: string; organiser?: string }): Question[] => [
+    { name: "title", label: "Name", ask: "What's this meeting called?", placeholder: "Weekly technical meeting", max: 100 },
+    { name: "audience", label: "Who comes", ask: "Who should be there?", hint: "Teams and departments keep themselves up to date when people join or leave.", type: "choice", options: audiences.map((value) => ({ value, label: value === "team" && organiser ? `${organiser}'s whole team` : audienceLabel[value] })) },
+    { name: "departmentId", label: "Department", ask: "Which department?", type: "choice", options: departments.map(({ id, name }) => ({ value: id, label: name })), when: { name: "audience", is: "department" } },
+    { name: "peopleIds", label: "People", ask: "Who do you want there?", type: "many", options: people.map(({ id, name }) => ({ value: id, label: name })), when: { name: "audience", is: "people" } },
+    { name: "repeats", label: "Repeats", ask: "How often?", type: "choice", options: options(repeatsLabel) },
+    { name: "startDate", label: "First one", ask: "When is the first one?", hint: "It keeps the same day after that.", type: "date", start },
+    { name: "time", label: "Time", ask: "What time?", hint: "In the company's time zone.", type: "time", start: "16:00" },
+    { name: "minutes", label: "Length", ask: "How long?", type: "choice", options: ["15", "30", "45", "60", "90", "120"].map((value) => ({ value, label: `${value} minutes` })) },
+    { name: "showWork", label: "Tasks in the agenda", ask: "Shall I build the agenda from everyone's tasks?", hint: "Everyone there will see what's done, late, stuck and due next. Choose No for private talks.", type: "yesno" },
+    { name: "link", label: "Video link", ask: "Is there a video link?", hint: "Google Meet, Zoom, Teams or any other.", placeholder: "https://", max: 500, optional: true },
+];
+
+export const meetingAnswers = (meeting: Meeting, peopleIds: string[], next: string | null): Answers => ({
+    title: meeting.title, audience: meeting.audience, ...(meeting.departmentId && { departmentId: meeting.departmentId }), ...(peopleIds.length && { peopleIds }), repeats: meeting.repeats,
+    startDate: next ?? meeting.startDate, time: meeting.time, minutes: String(meeting.minutes), showWork: meeting.showWork ? "on" : "", link: meeting.link ?? "",
+});

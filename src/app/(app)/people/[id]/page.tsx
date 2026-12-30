@@ -3,15 +3,17 @@ import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { bringBack, invitePerson, markAsLeft, updateDetails, updatePerson } from "@/actions/people";
 import { addTask, startOnboarding } from "@/actions/onboarding";
+import { saveResponsibilities } from "@/actions/work";
 import { ActionButton, FormModal } from "@/components/app/action-form";
 import { ChatModal } from "@/components/app/chat-form";
 import { AddDocument, DocumentList } from "@/components/app/documents";
 import { Face } from "@/components/app/face";
 import { DayRing } from "@/components/app/logo";
 import { TaskList } from "@/components/app/onboarding";
-import { Facts, PageHeader, Section } from "@/components/app/page";
+import { Duties, Facts, PageHeader, Section } from "@/components/app/page";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
+import { TextArea } from "@/components/base/textarea/textarea";
 import { db } from "@/db";
 import { departments, employees, user } from "@/db/schema";
 import { fullName } from "@/lib/audit";
@@ -19,7 +21,7 @@ import { formatDate, todayIn } from "@/lib/dates";
 import { documentsOf } from "@/lib/documents";
 import { isId } from "@/lib/form";
 import { tasksOf } from "@/lib/onboarding";
-import { canAddDocument, canEditPerson, canSeePrivate, canSeeWork, isAdmin, isHr } from "@/lib/permissions";
+import { canAddDocument, canEditPerson, canPlanFor, canSeePrivate, canSeeTasks, canSeeWork, isAdmin, isHr } from "@/lib/permissions";
 import { detailAnswers, detailQuestions, employmentLabel, jobAnswers, jobQuestions, roleLabel, stepQuestions } from "@/lib/questions";
 import { activePeople, allDepartments, balances } from "@/lib/queries";
 import { getCompany, requireViewer } from "@/lib/session";
@@ -30,7 +32,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     const viewer = await requireViewer();
     const { id } = await params;
     if (!isId(id)) notFound();
-    const { timezone } = await getCompany();
+    const company = await getCompany();
+    const { timezone } = company;
     const today = todayIn(timezone);
     const [row] = await db.select({ person: employees, department: departments.name, joined: user.emailVerified }).from(employees)
         .leftJoin(departments, eq(departments.id, employees.departmentId)).leftJoin(user, eq(user.id, employees.userId)).where(eq(employees.id, id));
@@ -38,6 +41,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     const { person, department, joined } = row;
     const edit = canEditPerson(viewer, person);
     const seesWork = canSeeWork(viewer, person.id);
+    const duties = edit || canPlanFor(viewer, person.id, company);
     const seesPrivate = canSeePrivate(viewer, person);
     const [people, groups, allowance, files, tasks] = await Promise.all([activePeople(), allDepartments(), seesWork ? balances(person.id, today.slice(0, 4)) : [], seesPrivate ? documentsOf(viewer, person.id) : [], seesWork ? tasksOf(person.id) : []]);
     const manager = people.find((p) => p.id === person.managerId);
@@ -47,12 +51,13 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     return (
         <>
             <PageHeader title={fullName(person)} description={person.jobTitle} before={<Face person={person} size="xl" />}>
+                {person.status === "active" && canSeeTasks(viewer, person.id, company) && <Button href={person.id === viewer.id ? "/work" : `/work?view=team&person=${person.id}`} size="sm" color="secondary">See work</Button>}
                 {seesWork && <Button href={`/attendance?person=${person.id}`} size="sm" color="secondary">See attendance</Button>}
                 {edit && person.status === "active" && !tasks.length && <ActionButton action={startOnboarding} fields={{ id: person.id }} color="secondary">Start onboarding</ActionButton>}
                 {edit && person.status === "active" && !joined && <ActionButton action={invitePerson} fields={{ id: person.id }} color="secondary">{person.userId ? "Send invite again" : "Send invite"}</ActionButton>}
                 {edit && person.status === "active" && person.id !== viewer.id && (
                     <FormModal trigger="Mark as left" color="secondary-destructive" danger title={`Mark ${fullName(person)} as left`} action={markAsLeft} submit="Mark as left"
-                        description="They're signed out everywhere and can't sign in. Their records stay, and people who report to them move to their manager.">
+                        description="They're signed out everywhere and can't sign in. Their records stay, and people who report to them move to their manager, along with any unfinished work and meetings.">
                         <input type="hidden" name="id" value={person.id} />
                         <Input label="Last day" name="endDate" type="date" isRequired defaultValue={today} />
                     </FormModal>
@@ -76,10 +81,20 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                     <Facts items={[
                         ["Work email", person.email], ["Phone", person.phone],
                         ["Department", department ?? "None"], ["Manager", manager ? link(manager) : "None"],
-                        ...(seesPrivate ? [["Employment type", employmentLabel[person.employmentType]], ["Start date", formatDate(person.startDate)], ["Access", roleLabel[person.role]]] as [string, string][] : []),
+                        ...(seesPrivate ? [["Employment type", employmentLabel[person.employmentType]], ["Start date", formatDate(person.startDate)], ["Access", roleLabel[person.role] + (person.canAssign ? ", gives work to anyone" : "")]] as [string, string][] : []),
                         ...(reports.length ? [["Manages", <span key="r" className="flex flex-col items-start gap-1">{reports.map(link)}</span>] as [string, React.ReactNode]] : []),
                     ]} />
                 </Section>
+                {(person.responsibilities || duties) && (
+                    <Section title="Responsible for" action={duties && (
+                        <FormModal trigger="Edit" color="secondary" title={`What ${person.firstName} is responsible for`} description="Things they look after all the time. Everyone can see these." action={saveResponsibilities} submit="Save">
+                            <input type="hidden" name="id" value={person.id} />
+                            <TextArea label="One per line" name="responsibilities" rows={6} maxLength={1000} defaultValue={person.responsibilities ?? ""} placeholder={"Payroll\nSupplier contracts"} />
+                        </FormModal>
+                    )}>
+                        {person.responsibilities ? <Duties text={person.responsibilities} /> : <p className="text-sm text-tertiary">Nothing written down yet.</p>}
+                    </Section>
+                )}
                 {seesPrivate && (
                     <Section title="Personal details" description={person.id === viewer.id ? "Only you and HR can see these." : "Only this person and HR can see these."} action={(edit || person.id === viewer.id) && (
                         <ChatModal trigger="Edit" color="secondary" title="Edit personal details" action={updateDetails} submit="Save changes" fixed={{ id: person.id }} known={detailAnswers(person)}

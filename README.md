@@ -8,12 +8,14 @@ A self-hosted HR system for startups and companies. One installation serves one 
 
 - **People:** directory, departments, managers, private personal details, joining and leaving
 - **Attendance:** clock in and out, breaks (paid or unpaid), weekly view, corrections with a reason, CSV export
+- **Work:** weekly plans, tasks with a clear result and due date, projects, and who is responsible for what
+- **Meetings:** any schedule and any group, an agenda that fills itself from the tasks, notes, decisions and action points
 - **Leave:** requests, approvals, yearly allowances, public holidays, who's away
 - **Onboarding:** a checklist for each new person, shared between them, their manager and HR, with due dates
 - **Documents:** contracts, IDs and certificates on each person's page, plus company policies for everyone
 - **Access:** passkeys and one-time email links (no passwords), three roles, and an audit log
 
-Planned next: performance reviews and payroll preparation.
+Planned next: appreciation and feedback, performance reviews and payroll preparation.
 
 ## Deploy on Vercel
 
@@ -100,6 +102,10 @@ While `SMTP_HOST` is empty, sign-in links are printed to the server log. On Verc
 | --- | --- | --- | --- | --- |
 | See the directory and who's away | Yes | Yes | Yes | Yes |
 | See attendance and leave | Own | Own and their reports | Everyone | Everyone |
+| See tasks | Own | Own and their reports | Everyone | Everyone |
+| Give work to others | No* | Their reports* | Everyone | Everyone |
+| Set up meetings | No* | With their reports* | With anyone | With anyone |
+| Open a meeting and its notes | If invited | If invited | If invited | If invited |
 | Follow onboarding | Own | Their reports | Everyone | Everyone |
 | Open personal documents | Own, except ones marked "Only HR" | Own | Everyone | Everyone |
 | Company documents | Read | Read | Add and delete | Add and delete |
@@ -108,6 +114,8 @@ While `SMTP_HOST` is empty, sign-in links are printed to the server log. On Verc
 | Add, edit and invite people | No | No | Everyone but admins | Everyone |
 | Leave types, holidays, departments | No | No | Yes | Yes |
 | Company settings, roles, audit log | No | No | No | Yes |
+
+\* Admins can change this under Settings, Company: only HR, managers for their team, or everyone. They can also let one person give work to anyone. Whoever can give someone work can also see their tasks.
 
 A manager is anyone with people reporting to them, including through other managers. Rules live in [`src/lib/permissions.ts`](src/lib/permissions.ts).
 
